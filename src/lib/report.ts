@@ -54,6 +54,7 @@ export type PeriodReportRow = {
   summary: Summary;
   archiveAllowed: boolean;
 };
+export type ExpenseGroup = { title: string; sum: number };
 export type PeriodDetail = {
   id: string;
   income: number;
@@ -66,7 +67,7 @@ export type PeriodDetail = {
   payable: number;
   receivable: number;
   plans: { planned: number; paid: number; remaining: number; over: number };
-  categories: { title: string; sum: number }[];
+  categories: ExpenseGroup[];
   latest: Measurement | null;
 };
 export type Reports = {

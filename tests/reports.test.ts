@@ -11,6 +11,7 @@ import { vietnamDate } from '../src/lib/period';
 import {
   archivePeriod,
   archivePreview,
+  periodExpenseGroups,
   periodReports,
   reconcileView,
 } from '../src/lib/report-store';
@@ -64,10 +65,10 @@ test('Đối soát và xóa độc lập kỳ đã đóng', async (t) => {
       period,
       key,
     );
-  const expense = (description: string, amount: string, date = today) =>
+  const expense = (description: string, amount: string, date = today, group = '') =>
     ({
       op: 'save',
-      line: { ...blank(date, bank.id), title: description, amount },
+      line: { ...blank(date, bank.id), title: description, amount, group },
     }) as const;
   const receive = (description: string, amount: string, date = yesterday) =>
     ({
@@ -101,12 +102,14 @@ test('Đối soát và xóa độc lập kỳ đã đóng', async (t) => {
 
   await write({ op: 'opening', value: '2000000' });
   await write(receive('Thu mới', '490000'));
-  await write(expense('Chi kỳ đầu', '300000', yesterday));
+  await write(expense('Chi kỳ đầu', '300000', yesterday, 'Ăn uống'));
   assert.equal((await measure('2100000', '0')).latestReconciliation?.difference, 100_000);
   const { selected: old } = await periodReports(first);
   assert.equal(old?.expected, 2_200_000);
   assert.equal(old?.income, 500_000);
   assert.equal(old?.expense, 300_000);
+  assert.deepEqual((await periodExpenseGroups(first))?.groups, [{ title: 'Ăn uống', sum: 300_000 }]);
+  assert.deepEqual(old?.categories, (await periodExpenseGroups(first))?.groups);
   assert.equal(old?.latest?.actual, 2_100_000);
 
   const {
@@ -137,6 +140,9 @@ test('Đối soát và xóa độc lập kỳ đã đóng', async (t) => {
   await openPeriod(first, 2_100_000);
   const middlePeriod = (await readLedger())!.selected;
   const middle = middlePeriod._id.toHexString();
+  assert.deepEqual(await periodExpenseGroups(middle), {
+    month: middlePeriod.month_label, status: 'open', total: 0, groups: [],
+  });
   await docs.updateOne({ _id: firstPeriod._id }, { $set: { ends_on: yesterday } });
   await docs.updateOne({ _id: middlePeriod._id }, { $set: { starts_on: yesterday } });
   assert.equal((await periodReports(middle)).selected?.latest, null);
@@ -170,9 +176,12 @@ test('Đối soát và xóa độc lập kỳ đã đóng', async (t) => {
     },
     middle,
   );
-  const withVoid = await write(expense('Dòng đã hủy', '60000'), middle);
+  const withVoid = await write(expense('Dòng đã hủy', '60000', today, 'Phát sinh'), middle);
   const voided = withVoid.entries.find((row) => row.title === 'Dòng đã hủy')!;
   await write({ op: 'void', id: voided.id, revision: voided.revision }, middle);
+  assert.deepEqual((await periodExpenseGroups(middle))?.groups, [
+    { title: 'Chưa phân nhóm', sum: 3_000_000 },
+  ]);
   await measure('-950000', '100000', today, middle);
 
   await openPeriod(middle, 2_100_000);
@@ -225,6 +234,9 @@ test('Đối soát và xóa độc lập kỳ đã đóng', async (t) => {
   assert.equal(archived?.ends_on, undefined);
   assert.equal((await readLedger(middlePeriod.month_label))!.selected._id.toHexString(), last);
   assert.equal((await periodReports(middle)).selected, null);
+  assert.deepEqual(await periodExpenseGroups(middle), {
+    month: middlePeriod.month_label, status: 'summary_only', total: 3_000_000, groups: [],
+  });
   const reportAfter = await periodReports(last);
   assert.equal(reportAfter.totalExpense, reportBefore.totalExpense);
   assert.deepEqual(reportAfter.selected, reportBefore.selected);

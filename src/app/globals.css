@@ -1063,6 +1063,16 @@ dialog.statistics-dialog {
   display: block;
   white-space: nowrap;
 }
+.expense-group-table tr {
+  border-color: var(--color-border);
+}
+.expense-group-table :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.expense-group-table tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
 .period-actions,
 .archive-actions {
   display: flex;

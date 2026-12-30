@@ -44,6 +44,7 @@
 ## Phase 5 — Đối soát, thống kê tháng và xóa chi tiết kỳ cũ
 
 - **Đã triển khai 29/12/2026.** Có đối soát theo ngày và tài khoản, lịch sử lần đo, đánh dấu khi sổ thay đổi, xem tổng trước khi chuyển kỳ, thống kê kỳ và mở sổ từ tổng thu hoặc tổng chi. Theo Q12, cho chọn bất kỳ kỳ đã đóng và xem trước bảy cột M–S. Khi xác nhận, ứng dụng xóa chi tiết và ghi số dư chuyển tiếp trong cùng một transaction MongoDB.
+- **Báo cáo Chi theo nhóm.** Đã chọn bố cục B gồm biểu đồ vòng và bảng số tiền, tỷ trọng. Bấm từ Thống kê để mở báo cáo của kỳ đang xem trong cùng tab. Đã thử kỳ trống, khoản chi chưa phân nhóm, khoản đã hủy, kỳ chỉ còn tổng hợp và giao diện Chrome ở 360, 375, 768, 1024, 1280 và 1440 px với MongoDB tạm.
 - **Kiểm thử.** MongoDB tạm đã qua đối soát với số dư trống, số lệch âm, các tài khoản lệch ngược dấu và đo lại sau chỉnh sửa (AT05, AT10, AT11). Đã thử xóa kỳ ở giữa rồi xóa kỳ cũ nhất, gửi lặp, sửa sau khi xem trước và hoàn tác lỗi giữa transaction (AT16–AT18). Đã thử Chrome ở 360, 375, 768, 1024, 1280 và 1440 px, gồm lỗi lưu, hủy xem trước, tổng âm và số tiền hàng tỷ. AT07 đã kiểm tra giới hạn localhost và yêu cầu khác nguồn trên môi trường thử.
 - **Cần xác nhận Q03 và Q07 trước khi chốt nghiệm thu.** Khi xác nhận xóa, các ô O–S cho nhập tay. Có thể chọn gợi ý chênh lệch từ ngày đối soát gần nhất nếu kết quả còn hợp lệ. Đã xác minh kết nối và lệnh đọc trên Atlas. Các thao tác ghi và xóa trong kiểm thử dùng MongoDB tạm với dữ liệu giả.
 

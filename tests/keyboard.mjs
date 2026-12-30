@@ -93,6 +93,7 @@ test(
     assert.equal(await page.locator('tr.subtotal td').nth(1).innerText(), '0 đ');
     const account = await cell('account').inputValue();
     for (let i = 1; i <= 3; i++) {
+      await cell('group').fill('Ăn uống');
       await cell('title').fill('Ăn sáng ' + i);
       await page.keyboard.press('Tab');
       await page.keyboard.type('35000');
@@ -215,6 +216,7 @@ test(
     await click('Thêm giao dịch');
     await cell('title', 'dialog[open]').fill('Mua đồ gia dụng');
     await cell('amount', 'dialog[open]').fill('1234567890');
+    await cell('group', 'dialog[open]').fill('Đồ gia dụng');
     await click('Lưu và nhập tiếp');
     await page.waitForFunction(
       () => document.querySelector('dialog[open] [data-field=title]')?.value === '',
@@ -309,5 +311,28 @@ test(
     await code.fill('01234');
     await click('Mở khóa');
     await savingsDialog.getByRole('heading', { name: 'Quỹ riêng thử' }).waitFor();
+    await savingsDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+    await click('Thống kê Xem các kỳ');
+    const statistics = page.getByRole('dialog', { name: 'Thống kê theo kỳ', exact: true });
+    const openTabs = page.context().pages().length;
+    await statistics.getByRole('link', { name: 'Chi theo nhóm', exact: true }).click();
+    await page.getByRole('heading', { name: 'Chi theo nhóm', exact: true }).waitFor();
+    assert.equal(page.context().pages().length, openTabs);
+    assert.ok(await page.getByRole('img', { name: /Biểu đồ vòng/ }).isVisible());
+    assert.ok(await page.getByText('1.234.657.890 đ', { exact: true }).isVisible());
+    const breakdown = page.getByRole('table', { name: 'Chi tiết theo nhóm' });
+    assert.deepEqual(await breakdown.locator('tbody tr').first().getByRole('cell').allTextContents(), [
+      '1.234.567.890', '100%',
+    ]);
+    assert.ok(await breakdown.getByRole('rowheader', { name: 'Ăn uống' }).isVisible());
+    assert.ok(!(await statistics.isVisible()));
+    for (const width of [360, 375, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 820 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok(await breakdown.evaluate((table) => table.scrollWidth === table.clientWidth));
+    }
+    await page.goBack();
+    await page.getByRole('heading', { name: 'Sổ thu chi', exact: true }).waitFor();
   },
 );

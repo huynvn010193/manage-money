@@ -64,7 +64,7 @@ function checkDate(period: Period, date: string) {
     throw new InputError('Chọn ngày trong kỳ, không sau hôm nay.');
 }
 
-function movement(r: Entry) {
+function movement(r: Pick<Entry, 'amount'>) {
   return Number(r.amount);
 }
 
@@ -304,6 +304,48 @@ export async function recordReconciliation(
   return true;
 }
 
+async function groupedExpenses(
+  c: Store,
+  session: ClientSession,
+  rows: Pick<Entry, 'category_id' | 'amount'>[],
+) {
+  const byId = new Map<string, number>();
+  for (const row of rows) {
+    const id = row.category_id?.toHexString() ?? '';
+    byId.set(id, (byId.get(id) ?? 0) + movement(row));
+  }
+  const ids = [...byId.keys()].filter(Boolean).map((id) => new ObjectId(id));
+  const names = ids.length
+    ? await c.find<WithId<Group>>({ type: 'category', _id: { $in: ids } }, { session }).toArray()
+    : [];
+  const nameById = new Map(names.map((n) => [n._id.toHexString(), n.name]));
+  const byName = new Map<string, number>();
+  for (const [id, sum] of byId) {
+    const title = nameById.get(id) ?? 'Chưa phân nhóm';
+    byName.set(title, (byName.get(title) ?? 0) + sum);
+  }
+  return [...byName].map(([title, sum]) => ({ title, sum })).sort((a, b) => b.sum - a.sum);
+}
+
+export async function periodExpenseGroups(id: string) {
+  if (!/^[a-f0-9]{24}$/.test(id)) return null;
+  const c = await collection();
+  return readSnapshot(async (session) => {
+    const period = await c.findOne<WithId<Period>>({ type: 'period', _id: oid(id) }, { session });
+    if (!period) return null;
+    const { month_label: month, status } = period;
+    if (status === 'summary_only') {
+      return { month, status, total: Number(period.summary?.total_expense ?? 0), groups: [] };
+    }
+    const rows = await c
+      .find({ type: 'transaction', period_id: period._id, kind: 'expense', voided_at: null }, { session })
+      .project<Pick<Entry, 'category_id' | 'amount'>>({ _id: 0, category_id: 1, amount: 1 })
+      .toArray();
+    const groups = await groupedExpenses(c, session, rows);
+    return { month, status, total: groups.reduce((total, group) => total + group.sum, 0), groups };
+  });
+}
+
 export async function periodReports(id: string): Promise<Reports> {
   const c = await collection();
   return readSnapshot(async (session) => {
@@ -347,15 +389,11 @@ export async function periodReports(id: string): Promise<Reports> {
           { session },
         )
         .toArray();
-      const names = await c.find<WithId<Group>>({ type: 'category' }, { session }).toArray();
       const [latest] = await measurements(c, period._id, session).limit(1).toArray();
-      const nameById = new Map(names.map((n) => [n._id.toHexString(), n.name]));
-      const categories = new Map<string, number>();
+      const expenses = entries.filter((entry) => entry.kind === 'expense');
+      const categories = await groupedExpenses(c, session, expenses);
       const paid = new Map<string, number>();
-      for (const entry of entries) {
-        if (entry.kind !== 'expense') continue;
-        const label = nameById.get(entry.category_id?.toHexString() ?? '') ?? 'Chưa phân nhóm';
-        categories.set(label, (categories.get(label) ?? 0) + movement(entry));
+      for (const entry of expenses) {
         add(paid, entry.plan_id, movement(entry));
       }
       const planTotals = { planned: 0, paid: 0, remaining: 0, over: 0 };
@@ -378,9 +416,7 @@ export async function periodReports(id: string): Promise<Reports> {
         receivable: closing.receivable,
         savings: closing.savings,
         plans: planTotals,
-        categories: [...categories]
-          .map(([title, sum]) => ({ title, sum }))
-          .sort((a, b) => b.sum - a.sum),
+        categories,
         latest: latest ? viewMeasurement(latest, data, period) : null,
       };
     }

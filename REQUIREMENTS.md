@@ -125,6 +125,8 @@ Với kỳ đã xóa chi tiết, chỉ hiển thị dòng tổng hợp BR10. Bá
 
 Với kỳ còn chi tiết, chọn tháng và năm, xem tổng thu, tổng chi, thu trừ chi, số dư đầu và cuối kỳ, chi theo nhóm, dự tính so với thực chi, tiết kiệm, phải thu, phải trả và chênh lệch đối soát nếu có. Mở danh sách các dòng tạo nên từng tổng. Hiển thị kỳ chưa có giao dịch với thu chi bằng 0 và số dư chuyển tiếp.
 
+**Đã chọn bố cục B.** Bấm **Chi theo nhóm** trong Thống kê để mở báo cáo của kỳ đang xem ngay trong tab hiện tại. Trang hiển thị tổng chi ở giữa biểu đồ vòng, cùng bảng số tiền và tỷ trọng từng nhóm. Lấy dữ liệu từ các khoản chi hợp lệ của kỳ, kể cả khoản chưa phân nhóm. Khi có hơn năm nhóm, phần màu xám gộp các nhóm có mức chi thấp nhất trên biểu đồ, còn bảng liệt kê từng nhóm. Kỳ đã xóa chi tiết chỉ hiển thị tổng chi đã lưu.
+
 Đối với một tập tài khoản, biến động số dư bằng tất cả tiền đi vào tập trừ tất cả tiền đi ra khỏi tập. Chuyển giữa hai tài khoản trong tập triệt tiêu. Thống kê thu chi dùng BR03. Công nợ và tiết kiệm tại cuối kỳ chỉ tính đến hết kỳ đó.
 
 ### BR09 — Chuyển kỳ và tính lại số tiền

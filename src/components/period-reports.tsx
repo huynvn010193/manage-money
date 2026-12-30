@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ChartColumn, ChevronDown, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChartColumn, ChevronDown, X } from 'lucide-react';
 import { confirmArchive, previewArchive, readReports } from '@/app/actions';
 import { dateLabel, vnd } from '@/lib/period';
 import {
@@ -426,17 +426,11 @@ export function PeriodReports({ period, pending, savingsToken }: {
                       </b>
                     </p>
                   )}
-                  {!!detail.categories.length && (
-                    <details className="reconcile-history">
-                      <summary>Chi theo nhóm</summary>
-                      {detail.categories.map((group) => (
-                        <p className="report-pair" key={group.title}>
-                          <span>{group.title}</span>
-                          <b>{vnd(group.sum)}</b>
-                        </p>
-                      ))}
-                    </details>
-                  )}
+                  <Button asChild variant="outline" className="mt-3 min-h-11 sm:min-h-10">
+                    <Link href={'/thong-ke/chi-theo-nhom/' + detail.id} prefetch={false}>
+                      Chi theo nhóm <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </Button>
                 </section>
               )}
               <p className="report-muted mt-3">
