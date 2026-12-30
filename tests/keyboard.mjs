@@ -76,6 +76,15 @@ test(
     await page.fill('input[name=opening]', '1000000');
     await page.click('dialog[open] button:not([type=button])');
     await page.locator('.sheet').waitFor();
+    const tools = page.getByRole('button', { name: 'Công cụ tài chính', exact: true });
+    assert.equal(await tools.getAttribute('aria-expanded'), 'false');
+    const toolsPanel = page.locator('[id="' + await tools.getAttribute('aria-controls') + '"]');
+    assert.equal(await toolsPanel.evaluate((el) => el.inert && el.getBoundingClientRect().height === 0), true);
+    const statisticsShortcut = page.getByRole('button', { name: 'Thống kê Xem các kỳ' });
+    assert.equal(await statisticsShortcut.evaluate((button) => {
+      button.focus();
+      return document.activeElement === button;
+    }), false);
     assert.equal(await c.countDocuments({ type: 'period' }), 1);
     await click('Tạo tài khoản');
     await page.locator('dialog[open] input[placeholder*="Ví dụ"]').fill('Ví A');
@@ -233,6 +242,8 @@ test(
       planRow.getByRole('button', { name: 'Thao tác Tiền điện thử' }).press('Enter');
     const readPlan = () => c.findOne({ type: 'planned_expense', title: 'Tiền điện thử' });
     await page.setViewportSize({ width: 1440, height: 820 });
+    await tools.press('Enter');
+    assert.equal(await tools.getAttribute('aria-expanded'), 'true');
     await page.locator('.plan-summary').click();
     await click('Thêm dự tính');
     await planDialog.getByLabel('Tên dự tính').fill('Tiền điện thử');
@@ -304,9 +315,11 @@ test(
     assert.match(await savingsDialog.innerText(), /8\.754\.321 đ/);
 
     const reloaded = await page.reload();
-    await lockedSavings.waitFor();
+    await tools.waitFor();
+    assert.equal(await tools.getAttribute('aria-expanded'), 'false');
     assert.ok(!(await reloaded.text()).includes('Quỹ riêng thử'));
     assert.ok(!(await page.locator('body').innerText()).includes('8.754.321 đ'));
+    await tools.click();
     await lockedSavings.click();
     await code.fill('01234');
     await click('Mở khóa');
@@ -334,5 +347,23 @@ test(
     }
     await page.goBack();
     await page.getByRole('heading', { name: 'Sổ thu chi', exact: true }).waitFor();
+    await page.reload();
+    await tools.click();
+    await page.getByRole('button', { name: /^Công nợ Phải trả/ }).click();
+    await click('Thêm khoản công nợ');
+    const newDebt = page.getByRole('dialog', { name: 'Thêm khoản công nợ', exact: true });
+    await newDebt.getByLabel('Đối tác').fill('Khoản vay thử');
+    await newDebt.getByLabel('Cách bắt đầu').selectOption('new');
+    await newDebt.getByLabel('Số tiền giải ngân (đ)').fill('100000');
+    await newDebt.getByLabel('Nhận vào tài khoản').selectOption({ label: 'Ví A' });
+    await click('Tạo khoản nợ');
+    const debtDialog = page.getByRole('dialog', { name: 'Công nợ', exact: true });
+    await debtDialog.getByRole('heading', { name: 'Khoản vay thử' }).waitFor();
+    await debtDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await tools.click();
+    assert.equal(await tools.getAttribute('aria-expanded'), 'false');
+    await click('Sửa công nợ');
+    const debtEdit = page.getByRole('dialog', { name: 'Sửa giao dịch công nợ', exact: true });
+    assert.equal(await debtEdit.getByLabel('Số tiền (đ)').inputValue(), '100000');
   },
 );

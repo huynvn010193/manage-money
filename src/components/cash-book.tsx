@@ -1,7 +1,7 @@
 'use client';
 
-import { Fragment, useRef, useState, useLayoutEffect } from 'react';
-import { Check, Plus, Search, Trash2, Undo2, X, ArrowRightLeft, Pencil } from 'lucide-react';
+import { Fragment, useId, useRef, useState, useLayoutEffect } from 'react';
+import { Check, ChevronDown, Plus, Search, Trash2, Undo2, X, ArrowRightLeft, Pencil } from 'lucide-react';
 import { unlockSavings, writeBook } from '@/app/actions';
 import {
   type BookPage,
@@ -79,6 +79,8 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   const dialog = useRef<HTMLDialogElement>(null);
   const [mobileRow, setMobileRow] = useState<Row | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const toolsId = useId();
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [finance, setFinance] = useState<FinanceView | null>(null);
   const [savingsToken, setSavingsToken] = useState<string>();
   if (serverBook !== initial) {
@@ -450,57 +452,88 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
           </span>
         )}
       </div>
-      <div className="finance-overview" aria-label="Tiết kiệm, công nợ và dự tính chi">
-        <Finance
-          book={book}
-          period={period}
-          start={start}
-          date={current}
-          today={today}
-          view={finance}
-          open={openFinance}
-          savingsUnlocked={!!savingsToken}
-          unlock={openSavings}
-          pending={pending}
-          error={error}
-          cancel={cancel}
-          save={async (change) => {
-            const result = await save(change);
-            if (!result) return false;
-            const first = result.accounts.find((account) => !account.archived);
-            if (!draft.account && first) setDraft({ ...draft, account: first.id });
-            return true;
-          }}
-        />
-        <PlannedExpenses
-          book={book}
-          month={month}
-          liquid={liquid}
-          pending={pending}
-          error={error}
-          clearError={() => setError('')}
-          save={async (change) => !!(await save(change))}
-        />
-      </div>
-      <div className="report-shortcuts" aria-label="Đối soát và thống kê">
-        <Reconciliation
-          key={period + ':' + !!savingsToken}
-          period={period}
-          savingsToken={savingsToken}
-          start={start}
-          end={current}
-          latest={measurement}
-          pending={pending}
-          writeError={error}
-          clearError={() => setError('')}
-          save={async (change) => !!(await save(change))}
-        />
-        <PeriodReports
-          key={period + ':' + !!savingsToken}
-          period={period}
-          pending={pending}
-          savingsToken={savingsToken}
-        />
+      <div className="mb-4 border border-border bg-white">
+        <h2>
+          <Button
+            type="button"
+            variant="ghost"
+            className="group h-11 w-full justify-between rounded-none px-3 hover:bg-transparent focus-visible:ring-inset"
+            aria-expanded={toolsOpen}
+            aria-controls={toolsId}
+            onClick={() => setToolsOpen((open) => !open)}
+          >
+            Công cụ tài chính
+            <ChevronDown
+              className="text-muted-foreground transition-transform duration-200 group-aria-expanded:rotate-180 group-hover:text-foreground motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+          </Button>
+        </h2>
+        <div
+          id={toolsId}
+          inert={!toolsOpen}
+          className={
+            'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ' +
+            (toolsOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')
+          }
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="px-3 pt-3">
+              <div className="finance-overview" aria-label="Tiết kiệm, công nợ và dự tính chi">
+                <Finance
+                  book={book}
+                  period={period}
+                  start={start}
+                  date={current}
+                  today={today}
+                  view={finance}
+                  open={openFinance}
+                  savingsUnlocked={!!savingsToken}
+                  unlock={openSavings}
+                  pending={pending}
+                  error={error}
+                  cancel={cancel}
+                  save={async (change) => {
+                    const result = await save(change);
+                    if (!result) return false;
+                    const first = result.accounts.find((account) => !account.archived);
+                    if (!draft.account && first) setDraft({ ...draft, account: first.id });
+                    return true;
+                  }}
+                />
+                <PlannedExpenses
+                  book={book}
+                  month={month}
+                  liquid={liquid}
+                  pending={pending}
+                  error={error}
+                  clearError={() => setError('')}
+                  save={async (change) => !!(await save(change))}
+                />
+              </div>
+              <div className="report-shortcuts" aria-label="Đối soát và thống kê">
+                <Reconciliation
+                  key={period + ':' + !!savingsToken}
+                  period={period}
+                  savingsToken={savingsToken}
+                  start={start}
+                  end={current}
+                  latest={measurement}
+                  pending={pending}
+                  writeError={error}
+                  clearError={() => setError('')}
+                  save={async (change) => !!(await save(change))}
+                />
+                <PeriodReports
+                  key={period + ':' + !!savingsToken}
+                  period={period}
+                  pending={pending}
+                  savingsToken={savingsToken}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <section className="ledger sheet">
         <div className="sheet-tools">

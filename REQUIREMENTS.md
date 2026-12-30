@@ -169,6 +169,7 @@ Với kỳ còn chi tiết, chọn tháng và năm, xem tổng thu, tổng chi, 
 
 - Mở website vào sổ kỳ đang dùng. Phía trên có bộ chọn kỳ và nút “Chuyển kỳ mới” theo BR09. Việc xem lại kỳ cũ tách khỏi thao tác chuyển kỳ.
 - Đặt bảng tổng hợp gọn ngay trên sổ. Hiển thị “Lưu động đầu kỳ”, “Thu thêm”, “Đã chi”, “Còn lại theo bảng”, “Thực tế” và “Chênh lệch” theo BR07. Dùng tên tiếng Việt để người dùng hiểu mà không cần nhớ địa chỉ ô. Tổng thu và tổng chi mở được danh sách các dòng tương ứng.
+- Gom Tiết kiệm, Công nợ, Dự tính chi, Đối soát và Thống kê vào **Công cụ tài chính**. Khối này đóng khi mở hoặc tải lại sổ để bảng thu chi hiện gần đầu trang. Bấm tiêu đề để mở hoặc đóng khối.
 - Trên máy tính, mỗi giao dịch là một dòng. Ưu tiên các cột quen thuộc Ngày, Nội dung, Số tiền, Ghi chú. Đặt Loại, Tài khoản và Nhóm ngay trong dòng nhập. Cố định tiêu đề khi cuộn, căn phải tiền VND, dùng chữ số có độ rộng bằng nhau và đường phân cách mảnh. Phân biệt ô có thể sửa với ô tổng tự tính.
 - Dùng chung cách trình bày ngày, số tiền, tổng và trạng thái cho tài khoản, tiết kiệm, công nợ, dự tính chi, đối soát và thống kê. Chỉ dùng màu làm tín hiệu bổ sung cho nhãn chữ.
 
