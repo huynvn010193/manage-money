@@ -1,0 +1,214 @@
+// Run against the production build with a disposable replica set, never .env.local.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { MongoClient } from 'mongodb';
+import { chromium } from 'playwright-core';
+
+test(
+  'Enter ghi từng dòng rồi xuống cùng cột, giữ ngày và tài khoản',
+  { timeout: 60000 },
+  async (t) => {
+    const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    t.after(() => replica.stop());
+    const uri = replica.getUri();
+    const client = new MongoClient(uri);
+    t.after(() => client.close());
+    const c = client.db('test_money').collection('ledger');
+    const probe = createServer();
+    probe.listen(0, '127.0.0.1');
+    await once(probe, 'listening');
+    const port = probe.address().port;
+    probe.close();
+    await once(probe, 'close');
+    const url = 'http://127.0.0.1:' + port + '/';
+    const server = spawn(
+      process.execPath,
+      ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(port)],
+      {
+        env: {
+          ...process.env,
+          MONGODB_URI: uri,
+          MONGODB_DB: 'test_money',
+          MONGODB_COLLECTION: 'ledger',
+        },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      },
+    );
+    t.after(async () => {
+      if (server.exitCode === null) {
+        server.kill();
+        await once(server, 'exit');
+      }
+    });
+    for (let i = 0; i < 50; i++) {
+      if (
+        await fetch(url).then(
+          (r) => r.ok,
+          () => false,
+        )
+      )
+        break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const browser = await chromium.launch(
+      process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' },
+    );
+    t.after(() => browser.close());
+    const page = await browser.newPage({ locale: 'vi-VN' });
+    page.setDefaultTimeout(6500);
+    await page.goto(url);
+    const click = (name) => page.getByRole('button', { name, exact: true }).click();
+    const cell = (name, scope = '.draft-row') =>
+      page.locator(scope + ' [data-field="' + name + '"]');
+    const saved = () =>
+      page.waitForFunction(
+        () => document.querySelector('.sheet-info [role=status]')?.textContent === 'Đã lưu',
+      );
+    const focused = (element) => element.evaluate((el) => el === document.activeElement);
+    const count = () => c.countDocuments({ type: 'transaction', voided_at: null });
+    await click('Mở kỳ đầu tiên');
+    await page.fill('input[name=opening]', '1000000');
+    await page.click('dialog[open] button:not([type=button])');
+    await page.locator('.sheet').waitFor();
+    assert.equal(await c.countDocuments({ type: 'period' }), 1);
+    await click('Tạo tài khoản');
+    await page.locator('dialog[open] input[placeholder*="Ví dụ"]').fill('Ví A');
+    await click('Thêm tài khoản');
+    await page.locator('.draft-row').waitFor();
+    await click('Tài khoản (1)');
+    await page.locator('dialog[open] input[placeholder*="Ví dụ"]').fill('Ví B');
+    await click('Thêm tài khoản');
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+    await cell('account').selectOption({ label: 'Ví B' });
+    const date = await cell('date').inputValue();
+    assert.match(date, /^\d{2}\/\d{2}\/\d{4}$/);
+    const account = await cell('account').inputValue();
+    for (let i = 1; i <= 3; i++) {
+      await cell('title').fill('Ăn sáng ' + i);
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('35000');
+      await page.keyboard.press('Enter');
+      await saved();
+      assert.ok(await focused(cell('amount')));
+      assert.equal(await cell('date').inputValue(), date);
+      assert.equal(await cell('account').inputValue(), account);
+      assert.equal(await cell('title').inputValue(), '');
+      assert.equal(await cell('amount').inputValue(), '');
+      assert.equal(await count(), i);
+    }
+    assert.equal(await page.locator('.spent dd').innerText(), '105.000 đ');
+    await cell('title').fill('Nhập thiếu');
+    await cell('title').press('Enter');
+    assert.ok(await focused(cell('amount')));
+    assert.equal(await count(), 3);
+    await cell('amount').press('Escape');
+    await cell('kind').selectOption('income');
+    await cell('amount').fill('250000');
+    await cell('title').fill('Nhận thêm');
+    // Drop the reply after MongoDB commits. Retrying must not duplicate the transaction.
+    await page.route(
+      url,
+      async (route) => {
+        await route.fetch();
+        await route.abort('failed');
+      },
+      { times: 1 },
+    );
+    await cell('title').press('Enter');
+    await page.locator('.sheet-info [role=alert]').waitFor();
+    assert.equal(await cell('title').inputValue(), 'Nhận thêm');
+    assert.equal(await count(), 4);
+    await cell('title').press('Enter');
+    await saved();
+    assert.equal(await count(), 4);
+    assert.ok(await focused(cell('title')));
+    await page.reload();
+    await page.locator('.saved-row').first().waitFor();
+    const row = (n) => page.locator('.saved-row [data-field=amount]').nth(n);
+    await row(0).click();
+    await page.keyboard.type('45000');
+    await page.keyboard.press('Enter');
+    await saved();
+    assert.ok(await focused(row(1)));
+    await page.keyboard.type('75000');
+    await page.keyboard.press('Escape');
+    assert.equal(await row(1).inputValue(), '35.000');
+    assert.equal(await page.locator('.spent dd').innerText(), '115.000 đ');
+    for (const width of [360, 375, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 820 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await page.setViewportSize({ width: 360, height: 710 });
+    await click('Thêm giao dịch');
+    await cell('title', 'dialog[open]').fill('Cà phê');
+    await cell('amount', 'dialog[open]').fill('20000');
+    await page.route(url, (r) => r.abort('failed'), { times: 1 });
+    await click('Lưu và nhập tiếp');
+    await page.locator('dialog[open] [role=alert]').waitFor();
+    assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Cà phê');
+    await click('Lưu và nhập tiếp');
+    await page.waitForFunction(
+      () => document.querySelector('dialog[open] [data-field=title]')?.value === '',
+    );
+    assert.equal(await count(), 5);
+
+    // An edit across two days still leaves the running total and focus consistent.
+    const previousDay = new Date(date.split('/').reverse().join('-') + 'T00:00:00Z');
+    previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+    const yesterday = previousDay.toISOString().slice(0, 10);
+    const yesterdayLabel = yesterday.split('-').reverse().join('/');
+    await c.updateOne({ type: 'period', status: 'open' }, { $set: { starts_on: yesterday } });
+    await c.updateMany({ type: 'account' }, { $set: { opening_date: yesterday } });
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.reload();
+    await click('Chi');
+    const dateCell = page.locator('.saved-row [data-field=date]').first();
+    await dateCell.fill('31/02/2027');
+    await dateCell.press('Enter');
+    assert.match(await page.locator('.sheet-info [role=alert]').innerText(), /dd\/mm\/yyyy/);
+    await dateCell.press('Escape');
+    assert.equal(await dateCell.inputValue(), date);
+    await dateCell.fill(yesterdayLabel.replaceAll('/', ''));
+    assert.equal(await dateCell.inputValue(), yesterdayLabel);
+    await dateCell.press('Enter');
+    await saved();
+    assert.equal(await page.locator('tr.subtotal').count(), 2);
+    assert.equal(await page.locator('.spent dd').innerText(), '135.000 đ');
+    const lastExpense = page.locator('.saved-row').last();
+    await lastExpense.locator('[data-field=amount]').press('Enter');
+    assert.ok(await focused(cell('amount')));
+    assert.equal(await cell('date').inputValue(), yesterdayLabel);
+    assert.equal(await c.countDocuments({ type: 'transaction', occurred_on: yesterday }), 1);
+    assert.equal(await cell('account').inputValue(), account);
+    const handle = await lastExpense.locator('[data-field=title]').inputValue();
+    page.once('dialog', (dialog) => dialog.accept());
+    await lastExpense.getByRole('button', { name: 'Hủy giao dịch' }).click();
+    await page.waitForFunction(
+      () => document.querySelector('.sheet-info [role=status]')?.textContent === 'Đã hủy giao dịch',
+    );
+    assert.equal(
+      await c.countDocuments({
+        type: 'transaction',
+        description: handle,
+        voided_at: { $exists: true },
+      }),
+      1,
+    );
+    assert.equal(await page.locator('.spent dd').innerText(), '90.000 đ');
+    await page.setViewportSize({ width: 375, height: 710 });
+    await click('Thêm giao dịch');
+    await cell('title', 'dialog[open]').fill('Mua đồ gia dụng');
+    await cell('amount', 'dialog[open]').fill('1234567890');
+    await click('Lưu và nhập tiếp');
+    await page.waitForFunction(
+      () => document.querySelector('dialog[open] [data-field=title]')?.value === '',
+    );
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+    assert.equal(await page.locator('.spent dd').innerText(), '1.234.657.890 đ');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+  },
+);

@@ -1,0 +1,40 @@
+{
+  "name": "manage-money",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3013",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 3013",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint src scripts tests",
+    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
+    "db:check": "node --conditions=react-server --import tsx --env-file=.env.local scripts/check-db.mjs",
+    "test:keyboard": "node --test tests/keyboard.mjs"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.85.0",
+    "mongodb": "^7.9.1",
+    "next": "^16.4.6",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^3.0.0",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "^16.4.6",
+    "mongodb-memory-server": "^12.1.0",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

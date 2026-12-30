@@ -1,0 +1,752 @@
+'use client';
+
+import { Fragment, useRef, useState, useLayoutEffect } from 'react';
+import { Check, Plus, Search, Trash2, Undo2, X, ArrowRightLeft, Pencil } from 'lucide-react';
+import { writeBook } from '@/app/actions';
+import {
+  type Book,
+  type Change,
+  type Row,
+  type Line,
+  type Field,
+  blank,
+  flexibleJournalDate,
+  isDebtKind,
+  transactionLabels,
+  parseLine,
+  InputError,
+  summarize,
+} from '@/lib/book';
+import { dateLabel, vnd } from '@/lib/period';
+import { Button } from './ui/button';
+import { Table, TableBody, TableRow, TableHead, TableCell, TableHeader } from './ui/table';
+import { EntryFields, fields, labels } from './entry-fields';
+import { Accounts, Opening } from './book-forms';
+import { Finance, type FinanceView } from './finance';
+import { PlannedExpenses } from './planned-expenses';
+import { Reconciliation } from './reconciliation';
+import { PeriodReports } from './period-reports';
+
+type Props = {
+  initial: Book;
+  period: string;
+  month: string;
+  today: string;
+  start: string;
+  end?: string;
+  filter: '' | 'income' | 'expense';
+};
+const money = (n: number) => n.toLocaleString('vi-VN');
+function editable(row: Row): Line {
+  const { title, date, kind, account, destination, group, note, savings } = row;
+  if (isDebtKind(kind)) throw new Error('Use the debt form to edit principal movements.');
+  return {
+    title,
+    date,
+    kind,
+    account,
+    destination,
+    group,
+    note,
+    savings,
+    amount: money(row.amount),
+  };
+}
+const NEW = 'new';
+type Focus = { id: string; field: Field };
+type Edit = { line: Line; revision: number };
+
+export function CashBook({ initial, period, month, today, start, end, filter }: Props) {
+  const [book, setBook] = useState(initial);
+  const [serverBook, setServerBook] = useState(initial);
+  if (serverBook !== initial) {
+    setServerBook(initial);
+    setBook(initial);
+  }
+  const { accounts, entries, opening } = book;
+  const active = accounts.filter((a) => !a.archived);
+  const current = end ?? today;
+  const [draft, setDraft] = useState(() => blank(current, active[0]?.id ?? ''));
+  const [after, setAfter] = useState('');
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [search, setSearch] = useState('');
+  const [account, setAccount] = useState('');
+  const [type, setType] = useState<string>(filter);
+  const [error, setError] = useState('');
+  const [invalid, setInvalid] = useState<Field>();
+  const [status, setStatus] = useState('');
+  const [pending, setPending] = useState(false);
+  const busy = useRef(false);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const retry = useRef(new Map<string, string>());
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [mobileRow, setMobileRow] = useState<Row | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [finance, setFinance] = useState<FinanceView | null>(null);
+
+  const { income, expense } = summarize(entries);
+  const liquid = opening === null ? null : opening + income - expense;
+  const measurement = book.latestReconciliation;
+  const reconciled = measurement?.stale ? null : measurement;
+  const summary = [
+    ['Lưu động đầu kỳ', opening],
+    ['Thu thêm', income],
+    [
+      entries.some((row) => row.kind === 'expense' && row.date > today)
+        ? 'Chi đã ghi cả kỳ'
+        : 'Đã chi cả kỳ',
+      expense,
+    ],
+    ['Còn lại theo bảng', liquid],
+    ['Thực tế', reconciled?.actual ?? null],
+    ['Chênh lệch', reconciled?.difference ?? null],
+  ] as const;
+  const filtered = entries.filter(
+    (row) =>
+      (!type ||
+        row.kind === type ||
+        (type === 'income' && row.kind === 'interest') ||
+        (type === 'debt' && isDebtKind(row.kind))) &&
+      (!account || row.account === account || row.destination === account) &&
+      [row.title, row.note, row.group]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.toLowerCase().trim()),
+  );
+  const days = Map.groupBy(filtered, (row) => row.date);
+  const groups = (kind: string) => [
+    ...new Set(
+      entries
+        .filter((r) =>
+          kind === 'expense' ? r.kind === 'expense' : r.kind === 'income' || r.kind === 'interest',
+        )
+        .map((r) => r.group)
+        .filter(Boolean),
+    ),
+  ];
+  const numbers = new Map(filtered.map((row, i) => [row.id, i + 1]));
+  const hasAfter = numbers.has(after);
+  function flexibleDate(line: Line) {
+    const account = accounts.find((item) => item.id === line.account);
+    const destination =
+      line.kind === 'transfer' ? accounts.find((item) => item.id === line.destination) : undefined;
+    return flexibleJournalDate(line.kind, account?.kind, destination?.kind);
+  }
+  function target(id: string, field: Field) {
+    setFocus({ id, field });
+  }
+  useLayoutEffect(() => {
+    if (!focus) return;
+    const root = dialog.current?.open
+      ? dialog.current
+      : grid.current?.querySelector('[data-row="' + focus.id + '"]');
+    const el = root?.querySelector<HTMLInputElement | HTMLSelectElement>(
+      '[data-field="' + focus.field + '"]',
+    );
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (el instanceof HTMLInputElement && el.type !== 'date') el.select();
+  }, [focus]);
+
+  async function save(change: Change, onError?: (field?: Field) => void) {
+    if (busy.current) return false;
+    busy.current = true;
+    setPending(true);
+    setError('');
+    setInvalid(undefined);
+    setStatus('Đang lưu…');
+    const fingerprint = JSON.stringify(change);
+    const key = retry.current.get(fingerprint) ?? crypto.randomUUID();
+    retry.current.set(fingerprint, key);
+    try {
+      const result = await writeBook({ period, key, change });
+      if (!result.book) {
+        setError(result.error);
+        const field = 'field' in result ? result.field : undefined;
+        setInvalid(field);
+        onError?.(field);
+        setStatus('');
+        return false;
+      }
+      retry.current.delete(fingerprint);
+      setBook(result.book);
+      setStatus('Đã lưu');
+      return result.book;
+    } catch {
+      setStatus('');
+      setError('Chưa xác nhận được kết quả lưu. Kiểm tra kết nối rồi thử lại.');
+      onError?.();
+      return false;
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  function reset(id: string) {
+    if (id === NEW) setDraft(blank(draft.date, draft.account, draft.kind, draft.destination));
+    else
+      setEdits((prev) => {
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+    setInvalid(undefined);
+    setError('');
+    setStatus('');
+  }
+  function change(row: Row | null, next: Line) {
+    if (pending) return;
+    setError('');
+    setInvalid(undefined);
+    setStatus('Chưa lưu');
+    if (row)
+      setEdits((prev) => ({
+        ...prev,
+        [row.id]: { line: next, revision: prev[row.id]?.revision ?? row.revision },
+      }));
+    else setDraft(next);
+  }
+  async function commit(row: Row | null, column: Field, advance = true, again = false) {
+    if (busy.current) return;
+    const id = row?.id ?? NEW;
+    const edit = edits[id];
+    const line = row ? (edit?.line ?? editable(row)) : draft;
+    const index = row ? filtered.findIndex((r) => r.id === row.id) : -1;
+    const next = row ? filtered.slice(index + 1).find((r) => !isDebtKind(r.kind)) : null;
+    const field = column === 'destination' && line.kind !== 'transfer' ? 'group' : column;
+    const goNext = () => {
+      const keepDraft = !!(draft.title || draft.amount || draft.note || draft.group);
+      if (!next && row && active.length) {
+        setAfter(row.id);
+        if (!keepDraft) {
+          const account = active.find((a) => a.id === line.account) ?? active[0];
+          setDraft(blank(line.date, account.id, line.kind, line.destination));
+        }
+      }
+      const nextKind = next?.kind ?? (keepDraft ? draft.kind : line.kind);
+      const col =
+        field === 'group' || field === 'destination'
+          ? nextKind === 'transfer'
+            ? 'destination'
+            : 'group'
+          : field;
+      target(next?.id ?? NEW, col);
+    };
+    if (row && !edit) {
+      if (advance) goNext();
+      return;
+    }
+    try {
+      parseLine(line);
+      if (!flexibleDate(line) && (line.date < start || line.date > current))
+        throw new InputError('Ngày nằm ngoài kỳ đang xem.', 'date');
+    } catch (e) {
+      if (e instanceof InputError) {
+        setError(e.message);
+        setInvalid(e.field);
+        target(id, e.field ?? field);
+        setStatus('');
+        return;
+      }
+      throw e;
+    }
+    const result = await save(
+      { op: 'save', id: row?.id, revision: edit?.revision, line },
+      (failed) => target(id, failed ?? field),
+    );
+    if (!result) return;
+    if (row) {
+      setEdits((prev) => {
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+      if (advance) goNext();
+    } else {
+      setAfter(result.savedId ?? '');
+      setDraft(blank(line.date, line.account, line.kind, line.destination));
+      if (advance) target(NEW, field);
+    }
+    if (dialog.current?.open) {
+      if (!again || row) dialog.current.close();
+      else target(NEW, 'title');
+    }
+  }
+
+  async function cancel(row: Row) {
+    if (!confirm('Hủy giao dịch “' + row.title + '” (' + vnd(row.amount) + ')?')) return;
+    if (await save({ op: 'void', id: row.id, revision: row.revision })) {
+      reset(row.id);
+      setStatus('Đã hủy giao dịch');
+      dialog.current?.close();
+    }
+  }
+
+  function openPhone(row: Row | null) {
+    if (row && isDebtKind(row.kind)) {
+      openDebtRow(row);
+      return;
+    }
+    setMobileRow(row);
+    setError('');
+    setInvalid(undefined);
+    dialog.current?.showModal();
+    target(row?.id ?? NEW, 'title');
+  }
+  function openFinance(view: FinanceView | null) {
+    setError('');
+    setInvalid(undefined);
+    setFinance(view);
+  }
+  function openDebtRow(row: Row) {
+    if (row.debt) openFinance({ screen: 'debt-move', debtId: row.debt, row });
+  }
+  function inputProps(row: Row | null) {
+    const edit = row ? edits[row.id] : null;
+    const value = row ? (edit?.line ?? editable(row)) : draft;
+    const flexible = flexibleDate(value);
+    return {
+      accounts,
+      value,
+      min: flexible ? undefined : start,
+      max: flexible ? undefined : current,
+      onChange: (next: Line) => change(row, next),
+      error: (row?.id ?? NEW) === focus?.id ? invalid : undefined,
+      pending,
+    };
+  }
+  function lineRow(row: Row | null) {
+    if (row && isDebtKind(row.kind)) {
+      return (
+        <TableRow data-row={row.id} className="finance-journal-row">
+          <TableCell className="row-mark">{numbers.get(row.id)}</TableCell>
+          <TableCell>{dateLabel(row.date)}</TableCell>
+          <TableCell title={row.title}>{row.title}</TableCell>
+          <TableCell className="text-right">{vnd(row.amount)}</TableCell>
+          <TableCell>{transactionLabels[row.kind]}</TableCell>
+          <TableCell title={names.get(row.account)}>{names.get(row.account)}</TableCell>
+          <TableCell>Công nợ</TableCell>
+          <TableCell title={row.note}>{row.note}</TableCell>
+          <TableCell className="controls">
+            <button
+              type="button"
+              aria-label="Sửa công nợ"
+              title="Sửa giao dịch công nợ"
+              onClick={() => openDebtRow(row)}
+              disabled={pending}
+            >
+              <Pencil size={15} />
+            </button>
+          </TableCell>
+        </TableRow>
+      );
+    }
+    return (
+      <SheetRow
+        key={row?.id ?? NEW}
+        row={row}
+        edits={edits}
+        fieldsProps={inputProps(row)}
+        commit={commit}
+        cancel={cancel}
+        reset={reset}
+        target={target}
+        number={row ? (numbers.get(row.id) ?? 0) : 0}
+        planName={row?.plan ? planNames.get(row.plan) : undefined}
+      />
+    );
+  }
+  const names = new Map(accounts.map((a) => [a.id, a.name]));
+  const planNames = new Map(book.plans.map((plan) => [plan.id, plan.title]));
+  const visibleExpense = summarize(filtered).expense;
+  const hasFilter = !!(type || account || search);
+  const statusMessage = error ? <p role="alert">{error}</p> : <p role="status">{status}</p>;
+  const live = accounts.filter((a) => a.kind !== 'savings');
+  const visibleAccounts = accounts.filter((a) => !a.archived || a.balance !== 0);
+  const hasAccounts = active.length > 0;
+  function spentHead(date: string) {
+    const title = hasFilter ? 'Chi đã lọc' : date > today ? 'Chi đã ghi ngày' : 'Đã chi ngày';
+    return title + ' ' + dateLabel(date) + (date > today ? ' · Tương lai' : '');
+  }
+  return (
+    <>
+      <dl className="totals">
+        {summary.map(([title, n], i) => (
+          <div key={title} className={i === 2 ? 'spent' : ''}>
+            <dt>{title}</dt>
+            <dd>
+              {i === 0 ? (
+                <Opening value={opening} pending={pending} save={async (m) => !!(await save(m))} />
+              ) : (
+                vnd(n)
+              )}
+            </dd>
+            {i >= 4 && measurement && (
+              <small className="report-muted">
+                {measurement.stale ? 'Cần kiểm tra lại · ' : ''}
+                {dateLabel(measurement.date)}
+              </small>
+            )}
+          </div>
+        ))}
+      </dl>
+      <div className="wallets">
+        <Accounts
+          accounts={accounts}
+          pending={pending}
+          save={async (m) => {
+            const result = await save(m);
+            if (!result) return false;
+            const first = result.accounts.find((a) => !a.archived);
+            if (!result.accounts.some((a) => a.id === draft.account && !a.archived))
+              setDraft({ ...draft, account: first?.id ?? '', destination: '' });
+            return true;
+          }}
+          error={error}
+          clearError={() => setError('')}
+          start={start}
+          today={today}
+        />
+        {visibleAccounts.map((a) => (
+          <span key={a.id} className={a.archived ? 'archived' : ''}>
+            {a.name}
+            {a.archived ? ' (ngừng)' : ''} <b>{vnd(a.balance)}</b>
+          </span>
+        ))}
+        {live.length > 0 && (
+          <span>
+            Tổng lưu động <b>{vnd(live.reduce((s, a) => s + a.balance, 0))}</b>
+          </span>
+        )}
+      </div>
+      <div className="finance-overview" aria-label="Tiết kiệm, công nợ và dự tính chi">
+        <Finance
+          book={book}
+          period={period}
+          start={start}
+          date={current}
+          today={today}
+          view={finance}
+          open={openFinance}
+          pending={pending}
+          error={error}
+          cancel={cancel}
+          save={async (change) => {
+            const result = await save(change);
+            if (!result) return false;
+            const first = result.accounts.find((account) => !account.archived);
+            if (!draft.account && first) setDraft({ ...draft, account: first.id });
+            return true;
+          }}
+        />
+        <PlannedExpenses
+          book={book}
+          month={month}
+          liquid={liquid}
+          pending={pending}
+          error={error}
+          clearError={() => setError('')}
+          save={async (change) => !!(await save(change))}
+        />
+      </div>
+      <div className="report-shortcuts" aria-label="Đối soát và thống kê">
+        <Reconciliation
+          period={period}
+          start={start}
+          end={current}
+          latest={measurement}
+          pending={pending}
+          writeError={error}
+          clearError={() => setError('')}
+          save={async (change) => !!(await save(change))}
+        />
+        <PeriodReports key={period} period={period} pending={pending} />
+      </div>
+      <section className="ledger sheet">
+        <div className="sheet-tools">
+          <div className="tabs">
+            {[
+              ['', 'Tất cả'],
+              ['income', 'Thu'],
+              ['expense', 'Chi'],
+              ['transfer', 'Chuyển'],
+              ['debt', 'Công nợ'],
+            ].map(([k, label]) => (
+              <button key={k} aria-pressed={k === type} onClick={() => setType(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="find">
+            <Search size={16} />
+            <input
+              aria-label="Tìm giao dịch"
+              placeholder="Tìm giao dịch"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <select
+            aria-label="Lọc tài khoản"
+            value={account}
+            onChange={(e) => setAccount(e.target.value)}
+          >
+            <option value="">Tất cả tài khoản</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          {hasAccounts && (
+            <Button
+              onClick={() => {
+                if (window.matchMedia('(max-width: 740px)').matches) openPhone(null);
+                else {
+                  setAfter('');
+                  target(NEW, 'title');
+                  if (grid.current) grid.current.scrollTop = 0;
+                }
+              }}
+            >
+              <Plus />
+              <span className="desktop-only">Thêm dòng</span>
+              <span className="phone-only">Thêm giao dịch</span>
+            </Button>
+          )}
+        </div>
+        <div className="sheet-info">
+          <span>
+            {filtered.length} giao dịch{hasFilter && ' · Chi đã lọc: ' + vnd(visibleExpense)}
+          </span>
+          {statusMessage}
+        </div>
+        {['income', 'expense'].map((kind) => (
+          <datalist key={kind} id={'groups-' + kind}>
+            {groups(kind).map((g) => (
+              <option key={g} value={g} />
+            ))}
+          </datalist>
+        ))}
+        <div ref={grid} className="desktop-only" aria-busy={pending}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>#</TableHead>
+                {fields.map((key) => (
+                  <TableHead key={key} className={key === 'amount' ? 'text-right' : ''}>
+                    {key === 'group' ? 'Nhóm / Nơi nhận' : labels[key]}
+                  </TableHead>
+                ))}
+                <TableHead aria-label="Thao tác" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {hasAccounts && !hasAfter && lineRow(null)}
+              {[...days].map(([date, rows]) => (
+                <Fragment key={date}>
+                  {type !== 'income' && type !== 'transfer' && type !== 'debt' && (
+                    <TableRow className="subtotal">
+                      <TableCell colSpan={3}>{spentHead(date)}</TableCell>
+                      <TableCell className="text-right">{vnd(summarize(rows).expense)}</TableCell>
+                      <TableCell colSpan={5} />
+                    </TableRow>
+                  )}
+                  {rows.map((row) => (
+                    <Fragment key={row.id}>
+                      {lineRow(row)}
+                      {hasAccounts && row.id === after && lineRow(null)}
+                    </Fragment>
+                  ))}
+                </Fragment>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <div className="phone-only">
+          {[...days].map(([date, rows]) => (
+            <Fragment key={date}>
+              {type !== 'income' && type !== 'transfer' && type !== 'debt' && (
+                <div className="subtotal flex justify-between p-3">
+                  <span>{spentHead(date)}</span>
+                  <strong>{vnd(summarize(rows).expense)}</strong>
+                </div>
+              )}
+              {rows.map((r) => (
+                <button key={r.id} className="phone-line" onClick={() => openPhone(r)}>
+                  <span>
+                    {r.title}
+                    <small>
+                      {dateLabel(date)} · {transactionLabels[r.kind]} · {names.get(r.account)}
+                      {r.plan ? ' · Dự tính: ' + planNames.get(r.plan) : ''}
+                    </small>
+                  </span>
+                  <b>
+                    {r.kind === 'transfer' ? (
+                      <ArrowRightLeft size={15} />
+                    ) : r.kind === 'expense' ||
+                      r.kind === 'lend' ||
+                      r.kind === 'repay_principal' ? (
+                      '−'
+                    ) : (
+                      '+'
+                    )}
+                    {vnd(r.amount)}
+                  </b>
+                </button>
+              ))}
+            </Fragment>
+          ))}
+        </div>
+        {!hasAccounts && (
+          <div className="empty">
+            <h2>Thêm tài khoản để nhập thu chi</h2>
+            <p>Bấm “Tạo tài khoản” phía trên và nhập số dư ban đầu, ví dụ 0 đ cho tiền mặt.</p>
+          </div>
+        )}
+        {!filtered.length && hasAccounts && (
+          <p className="p-5 text-center text-muted-foreground">
+            {hasFilter ? 'Không có giao dịch khớp bộ lọc.' : 'Chưa có giao dịch trong kỳ.'}
+          </p>
+        )}
+        <p className="sheet-help desktop-only">
+          Tab chuyển ô · Enter lưu và xuống cùng cột · Esc hủy sửa
+        </p>
+      </section>
+      <dialog
+        ref={dialog}
+        className="book-dialog"
+        aria-label="Giao dịch"
+        onCancel={(e) => {
+          if (pending) e.preventDefault();
+        }}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h2>{mobileRow ? 'Sửa giao dịch' : 'Thêm giao dịch'}</h2>
+          <Button
+            aria-label="Đóng"
+            variant="ghost"
+            size="icon"
+            disabled={pending}
+            onClick={() => dialog.current?.close()}
+          >
+            <X />
+          </Button>
+        </div>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void commit(mobileRow, 'title', false, true);
+          }}
+        >
+          <EntryFields {...inputProps(mobileRow)} mobile />
+          <div className="phone-submit">
+            {statusMessage}
+            <Button className="h-11 w-full" disabled={pending}>
+              {mobileRow ? 'Lưu thay đổi' : 'Lưu và nhập tiếp'}
+            </Button>
+            {mobileRow && (
+              <Button
+                className="w-full"
+                variant="ghost"
+                type="button"
+                disabled={pending}
+                onClick={() => void cancel(mobileRow)}
+              >
+                Hủy giao dịch
+              </Button>
+            )}
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
+function SheetRow({
+  row,
+  edits,
+  fieldsProps,
+  commit,
+  cancel,
+  reset,
+  target,
+  number,
+  planName,
+}: {
+  row: Row | null;
+  edits: Record<string, Edit>;
+  fieldsProps: React.ComponentProps<typeof EntryFields>;
+  commit: (row: Row | null, field: Field, advance?: boolean) => Promise<void>;
+  cancel: (row: Row) => Promise<void>;
+  reset: (id: string) => void;
+  target: (id: string, field: Field) => void;
+  number: number;
+  planName?: string;
+}) {
+  const id = row?.id ?? NEW;
+  const editing = !!edits[id];
+  return (
+    <TableRow
+      key={id}
+      data-row={id}
+      className={row ? 'saved-row' : 'draft-row'}
+      title={planName ? 'Dự tính: ' + planName : undefined}
+      onFocus={(e) => {
+        const input = e.target;
+        if (input instanceof HTMLInputElement && input.type !== 'date') input.select();
+      }}
+      onBlur={(e) => {
+        if (
+          !row ||
+          !editing ||
+          fieldsProps.pending ||
+          e.currentTarget.contains(e.relatedTarget as Node | null)
+        )
+          return;
+        if (e.relatedTarget instanceof Element && e.relatedTarget.closest('dialog')) return;
+        const field = (e.target as HTMLElement).dataset.field as Field;
+        if (field) void commit(row, field, false);
+      }}
+      onKeyDown={(e) => {
+        const field = (e.target as HTMLElement).dataset.field as Field;
+        if (!field || e.nativeEvent.isComposing || fieldsProps.pending) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          reset(id);
+          target(id, field);
+          return;
+        }
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (!e.repeat) void commit(row, field);
+      }}
+    >
+      <TableCell className="row-mark">{row ? number : '+'}</TableCell>
+      <EntryFields {...fieldsProps} />
+      <TableCell className="controls">
+        {(!row || editing) && (
+          <button
+            aria-label={row ? 'Lưu thay đổi' : 'Lưu dòng mới'}
+            title="Lưu dòng"
+            onClick={() => void commit(row, 'title')}
+          >
+            <Check size={17} />
+          </button>
+        )}
+        {row && (
+          <button
+            aria-label={editing ? 'Hủy sửa' : 'Hủy giao dịch'}
+            title={editing ? 'Hủy sửa' : 'Hủy giao dịch'}
+            onClick={() => (editing ? reset(id) : void cancel(row))}
+          >
+            {editing ? <Undo2 size={15} /> : <Trash2 size={15} />}
+          </button>
+        )}
+      </TableCell>
+    </TableRow>
+  );
+}
