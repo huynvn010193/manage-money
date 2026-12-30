@@ -5,7 +5,7 @@ import { BookOpen, CalendarDays, Database, RefreshCw, NotebookPen } from 'lucide
 import { CashBook } from '@/components/cash-book';
 import { PeriodForm } from '@/components/period-form';
 import { readLedger } from '@/lib/ledger';
-import { localRequest } from '@/lib/local';
+import { allowsBookRequest } from '@/lib/request-access';
 import { vietnamDate } from '@/lib/period';
 
 export default async function Home({
@@ -13,7 +13,7 @@ export default async function Home({
 }: {
   searchParams: Promise<{ ky?: string; loai?: string }>;
 }) {
-  if (!localRequest(await headers())) notFound();
+  if (!allowsBookRequest(await headers())) notFound();
   const { ky, loai } = await searchParams;
   const filter = loai === 'income' || loai === 'expense' ? loai : '';
   const result = await readLedger(ky).catch(() => undefined);

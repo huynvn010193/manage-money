@@ -5,13 +5,13 @@ import { InputError, type Request } from '@/lib/book';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { openPeriod } from '@/lib/ledger';
-import { localRequest } from '@/lib/local';
+import { allowsBookRequest } from '@/lib/request-access';
 import { openingBalance } from '@/lib/period';
 import { archivePeriod, archivePreview, periodReports, reconcileView } from '@/lib/report-store';
 import type { SummaryInput } from '@/lib/report';
 
 export async function beginPeriod(_: string, form: FormData) {
-  if (!localRequest(await headers(), true)) return 'Yêu cầu phải đến từ sổ trên máy cá nhân.';
+  if (!allowsBookRequest(await headers(), true)) return 'Yêu cầu phải đến từ địa chỉ của sổ thu chi.';
   const id = String(form.get('previous') ?? '');
   if (id && !/^[a-f0-9]{24}$/.test(id)) return 'Mã kỳ không hợp lệ.';
   let opening;
@@ -29,8 +29,8 @@ export async function beginPeriod(_: string, form: FormData) {
 }
 
 export async function writeBook(request: Request) {
-  if (!localRequest(await headers(), true))
-    return { error: 'Chỉ cho phép ghi từ ứng dụng trên máy cá nhân.' } as const;
+  if (!allowsBookRequest(await headers(), true))
+    return { error: 'Yêu cầu phải đến từ địa chỉ của sổ thu chi.' } as const;
   try {
     return { book: await changeBook(request) } as const;
   } catch (e) {
@@ -46,8 +46,8 @@ export async function writeBook(request: Request) {
 }
 
 async function reportAction<T>(operation: () => Promise<T>) {
-  if (!localRequest(await headers(), true))
-    return { error: 'Chỉ mở dữ liệu từ ứng dụng trên máy cá nhân.' } as const;
+  if (!allowsBookRequest(await headers(), true))
+    return { error: 'Yêu cầu phải đến từ địa chỉ của sổ thu chi.' } as const;
   try {
     return { data: await operation() } as const;
   } catch (error) {

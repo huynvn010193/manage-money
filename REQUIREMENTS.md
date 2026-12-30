@@ -197,6 +197,8 @@ Trong Thống kê, đặt bảng tổng hợp theo UI01. Căn phải số tiền
 
 Một người dùng, không cần tài khoản đăng nhập (Q10). Chạy Next.js trên 127.0.0.1 theo mặc định. Nếu dùng VPS, giới hạn trong mạng riêng hoặc đường hầm cá nhân. Bất kỳ ai truy cập được website đều có thể xem, sửa và xóa dữ liệu. Chỉ máy chủ kết nối MongoDB bằng thông tin riêng của dự án.
 
+Khi chạy trên Vercel, bật Deployment Protection → Vercel Authentication → All Deployments trước khi kết nối MongoDB. Bật biến hệ thống của Vercel và đặt `MANAGE_MONEY_ORIGIN` ở Production thành địa chỉ HTTPS chính thức, không có dấu `/` cuối. Lưu `MONGODB_URI` dưới dạng Secret cho Production. Tên database và collection mặc định đều là `manage-money`. Các biến môi trường được áp dụng ở lần triển khai tiếp theo. Mở sổ trực tiếp từ tên miền chính thức sau khi đăng nhập Vercel.
+
 ## 4. Schema MongoDB đề xuất
 
 Dùng MongoDB Node.js driver với MongoClient dùng lại, database riêng cho Manage-money. Dùng replica set để hỗ trợ transaction. Mỗi tài liệu có `_id` ObjectId, created_at và updated_at kiểu Date. Tham chiếu bằng ObjectId, tiền VND nguyên dùng BSON Long. Ngày nghiệp vụ dạng YYYY-MM-DD giờ Việt Nam. Dấu ? chỉ trường tùy chọn. Kiểm tra đầu vào tại máy chủ, dùng validator và chỉ mục có phiên bản.
@@ -257,7 +259,7 @@ Các quyết định ngày 28/12/2026 được ghi cùng mã câu hỏi. Chỉ p
 | AT04 | Dự tính 800.000 đ, có 2.000.000 đ lưu động, trả 300.000 đ rồi hủy giao dịch. | Sau trả còn dự tính 500.000 đ, sau hủy còn 800.000 đ. Số có thể chi đều là 1.200.000 đ. |
 | AT05 | Sổ 100.000 đ, thực tế 110.000 đ. Bổ sung thu 10.000 đ đúng ngày và đo lại. | Lần đầu lệch −10.000 đ, lần sau bằng 0. Giữ được cả hai lần. |
 | AT06 | Qua đầu tháng và ngày nhận lương. Bấm “Chuyển kỳ mới” giữa hai khoản chi cùng ngày. Thử bấm hai lần và thử lỗi khi tạo kỳ. | Chỉ nút chuyển kỳ mới mở kỳ tiếp theo. Bấm lặp chỉ tạo một kỳ. Khi lỗi, kỳ cũ vẫn mở. Hai khoản chi thuộc hai kỳ sau khi chuyển thành công. |
-| AT07 | Mở ứng dụng từ máy cá nhân, thử truy cập trực tiếp từ mạng ngoài, thử gửi thao tác ghi từ website khác. | Mở thẳng sổ trên máy cá nhân. Truy cập ngoài phạm vi riêng và yêu cầu ghi khác nguồn bị chặn. Thông tin kết nối MongoDB chỉ nằm trên máy chủ. |
+| AT07 | Mở ứng dụng từ máy cá nhân, thử truy cập trực tiếp từ mạng ngoài và gửi thao tác ghi từ website khác. Trên Vercel, thử tên miền chính thức với và không có phiên đăng nhập, rồi thử địa chỉ triển khai khác. | Mở thẳng sổ trên máy cá nhân. Vercel yêu cầu đăng nhập trước khi cho mở sổ qua tên miền chính thức. Truy cập ngoài phạm vi riêng và yêu cầu ghi khác nguồn bị chặn. Thông tin kết nối MongoDB chỉ nằm trên máy chủ. |
 | AT08 | Nhập F2 đầu kỳ là 2.000.000 đ, thu thêm 500.000 đ, chi 300.000 đ. Thử thêm khoản thu 100.000 đ thuộc kỳ trước rồi sửa F2 kỳ này thành 1.800.000 đ. | E5 ban đầu là 2.200.000 đ, giữ nguyên khi thêm thu kỳ trước, sau sửa F2 còn 2.000.000 đ. Sửa F2 không tạo giao dịch. |
 | AT09 | Khởi tạo khoản phải trả còn 9.000.000 đ, trước đó từng trả 3.000.000 đ. Sau mốc khởi tạo trả thêm 1.000.000 đ. | Dư lúc bắt đầu là 9.000.000 đ, sau lần trả mới còn 8.000.000 đ. Chỉ lần trả mới làm giảm tiền trong tài khoản kể từ mốc khởi tạo. |
 | AT10 | F2 đầu kỳ 2.000.000 đ, thu thêm 500.000 đ, chi 300.000 đ. Nhập đủ số dư thực tế tổng 2.100.000 đ. | Thu trừ chi là +200.000 đ, E5 là 2.200.000 đ và J8 là +100.000 đ. Nếu thiếu F2 hoặc thiếu số thực tế, báo thiếu dữ liệu đối soát. |
