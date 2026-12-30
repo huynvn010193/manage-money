@@ -6,6 +6,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   HandCoins,
+  LockKeyhole,
   PiggyBank,
   Plus,
   X,
@@ -27,6 +28,7 @@ import { Button } from './ui/button';
 type SavingOperation = 'deposit' | 'withdraw' | 'interest';
 export type FinanceView =
   | { screen: 'savings' | 'debts' | 'saving-new' | 'debt-new' }
+  | { screen: 'saving-unlock' }
   | { screen: 'saving-move'; accountId: string; operation: SavingOperation }
   | { screen: 'debt-move'; debtId: string; row?: Row };
 
@@ -48,6 +50,8 @@ type Props = {
   today: string;
   view: FinanceView | null;
   open: (view: FinanceView | null) => void;
+  savingsUnlocked: boolean;
+  unlock: (pin: string) => Promise<void>;
   save: (change: Change) => Promise<boolean>;
   cancel: (row: Row) => Promise<void>;
   pending: boolean;
@@ -125,12 +129,14 @@ function FinanceForm({
   pending,
   error,
   label,
+  pendingLabel = 'Đang lưu…',
   children,
 }: {
   onSubmit: (form: FormData) => void;
   pending: boolean;
   error: string;
   label: string;
+  pendingLabel?: string;
   children: ReactNode;
 }) {
   return (
@@ -145,7 +151,7 @@ function FinanceForm({
       <div className="finance-submit">
         {error && <p role="alert">{error}</p>}
         <Button disabled={pending} className="h-10 w-full">
-          {pending ? 'Đang lưu…' : label}
+          {pending ? pendingLabel : label}
         </Button>
       </div>
     </form>
@@ -204,6 +210,8 @@ export function Finance({
   today,
   view,
   open,
+  savingsUnlocked,
+  unlock,
   save,
   cancel,
   pending,
@@ -232,7 +240,9 @@ export function Finance({
   const isSaving = !!view?.screen.startsWith('saving');
   const back: FinanceView = { screen: isSaving ? 'savings' : 'debts' };
   const title =
-    view?.screen === 'saving-new'
+    view?.screen === 'saving-unlock'
+      ? 'Mở khóa Tiết kiệm'
+      : view?.screen === 'saving-new'
       ? 'Thêm khoản tiết kiệm'
       : view?.screen === 'debt-new'
         ? 'Thêm khoản công nợ'
@@ -247,7 +257,7 @@ export function Finance({
             : isSaving
               ? 'Tiết kiệm'
               : 'Công nợ';
-  const root = view?.screen === 'savings' || view?.screen === 'debts';
+  const root = view?.screen === 'savings' || view?.screen === 'debts' || view?.screen === 'saving-unlock';
   async function commit(change: Change) {
     if (await save(change)) open(back);
   }
@@ -257,13 +267,13 @@ export function Finance({
         type="button"
         disabled={pending}
         aria-haspopup="dialog"
-        onClick={() => open({ screen: 'savings' })}
+        onClick={() => open({ screen: savingsUnlocked ? 'savings' : 'saving-unlock' })}
         className="finance-summary"
       >
-        <PiggyBank size={21} aria-hidden="true" />
+        {savingsUnlocked ? <PiggyBank size={21} aria-hidden="true" /> : <LockKeyhole size={21} aria-hidden="true" />}
         <span>
           <span>Tiết kiệm</span>
-          <b>{vnd(savingAccounts.reduce((sum, a) => sum + a.balance, 0))}</b>
+          <b>{savingsUnlocked ? vnd(savingAccounts.reduce((sum, a) => sum + a.balance, 0)) : 'Đang khóa'}</b>
         </span>
       </button>
       <button
@@ -320,6 +330,29 @@ export function Finance({
             <X />
           </Button>
         </div>
+        {view?.screen === 'saving-unlock' && (
+          <FinanceForm
+            label="Mở khóa"
+            pendingLabel="Đang mở khóa…"
+            pending={pending}
+            error={error}
+            onSubmit={(form) => void unlock(text(form, 'pin'))}
+          >
+            <label>
+              Mã mở khóa
+              <input
+                name="pin"
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{5}"
+                maxLength={5}
+                autoComplete="off"
+                autoFocus
+                required
+              />
+            </label>
+          </FinanceForm>
+        )}
         {view?.screen === 'savings' && (
           <>
             {error && <p role="alert">{error}</p>}

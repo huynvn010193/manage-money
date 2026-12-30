@@ -1,15 +1,17 @@
 'use client';
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ClipboardList, Link2, Pencil, Plus, Unlink, X } from 'lucide-react';
-import { type Book, type Change, type Row, summarizePlans } from '@/lib/book';
-import { dateLabel, vnd } from '@/lib/period';
+import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, ClipboardList, Ellipsis, Link2, Pencil, Plus, Trash2, Unlink, X } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
+import type { BookPage, Change, Row } from '@/lib/book';
+import { dateLabel, formatVndInput, vnd } from '@/lib/period';
 import { Button } from './ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 
 type View = { screen: 'list' | 'new' } | { screen: 'edit' | 'link'; id: string };
 
 type Props = {
-  book: Book;
+  book: BookPage;
   month: string;
   liquid: number | null;
   pending: boolean;
@@ -19,6 +21,26 @@ type Props = {
 };
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? '');
+
+function formatPlanAmount(event: ChangeEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  const { data, inputType, isComposing } = event.nativeEvent as InputEvent;
+  if (isComposing || data?.includes('.')) return;
+
+  const raw = input.value;
+  const formatted = formatVndInput(raw);
+  if (formatted === raw) return;
+
+  let remainingDigits = raw.slice(0, input.selectionStart ?? raw.length).replaceAll('.', '').length;
+  let caret = 0;
+  while (remainingDigits > 0 && caret < formatted.length) {
+    if (formatted[caret] !== '.') remainingDigits--;
+    caret++;
+  }
+  if (inputType === 'deleteContentForward' && formatted[caret] === '.') caret++;
+  input.value = formatted;
+  input.setSelectionRange(caret, caret);
+}
 
 function Totals({ values }: { values: Array<[string, number]> }) {
   return (
@@ -64,9 +86,9 @@ function PlanForm({
 }
 
 export function PlannedExpenses({ book, month, liquid, pending, error, clearError, save }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   const [view, setView] = useState<View>({ screen: 'list' });
-  const { items, totals, unlinked } = summarizePlans(book.plans, book.entries);
+  const { items, totals, unlinked } = book.planView;
   const available = liquid === null ? null : liquid - totals.remaining;
   const accounts = new Map(book.accounts.map((a) => [a.id, a.name]));
   const plan = 'id' in view ? items.find((item) => item.id === view.id) : undefined;
@@ -100,7 +122,7 @@ export function PlannedExpenses({ book, month, liquid, pending, error, clearErro
         disabled={pending}
         onClick={() => {
           show({ screen: 'list' });
-          dialog.current?.showModal();
+          dialog?.showModal();
         }}
       >
         <ClipboardList size={21} aria-hidden="true" />
@@ -111,8 +133,9 @@ export function PlannedExpenses({ book, month, liquid, pending, error, clearErro
       </button>
 
       <dialog
-        ref={dialog}
+        ref={setDialog}
         className="book-dialog finance-dialog plan-dialog"
+        data-view={view.screen}
         aria-labelledby="plan-title"
         onCancel={(event) => {
           if (pending) event.preventDefault();
@@ -138,7 +161,7 @@ export function PlannedExpenses({ book, month, liquid, pending, error, clearErro
             size="icon"
             aria-label="Đóng"
             disabled={pending}
-            onClick={() => dialog.current?.close()}
+            onClick={() => dialog?.close()}
           >
             <X />
           </Button>
@@ -171,106 +194,157 @@ export function PlannedExpenses({ book, month, liquid, pending, error, clearErro
                   : 'Số còn lại theo bảng trừ phần dự tính chưa chi.'}
               </small>
             </div>
-            {!items.length && (
-              <p className="my-4 text-muted-foreground">Kỳ này chưa có khoản dự tính.</p>
-            )}
-            {items.map((item) => (
-              <article className="finance-item" key={item.id}>
-                <div className="finance-item-title">
-                  <h3>{item.title}</h3>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={'Sửa ' + item.title}
-                    type="button"
-                    disabled={pending}
-                    onClick={() => show({ screen: 'edit', id: item.id })}
-                  >
-                    <Pencil />
-                  </Button>
-                </div>
-                {item.note && <p className="text-sm break-words">{item.note}</p>}
-                <Totals
-                  values={[
-                    ['Dự tính', item.amount],
-                    ['Đã chi', item.paid],
-                    ['Còn lại', item.remaining],
-                    ...(item.over ? [['Vượt dự tính', item.over] as [string, number]] : []),
-                  ]}
-                />
-                {item.entries.length > 0 && (
-                  <details>
-                    <summary>{item.entries.length} khoản chi đã liên kết</summary>
-                    <ul className="finance-history">
-                      {item.entries.map((row) => (
-                        <li key={row.id}>
-                          <div>
-                            <b>{row.title}</b>
-                            <small>
-                              {dateLabel(row.date)} ·{' '}
-                              {accounts.get(row.account) ?? 'Tài khoản đã lưu'}
-                            </small>
-                          </div>
-                          <div className="text-right">
-                            <b>{vnd(row.amount)}</b>
-                            <Button
-                              className="ml-auto mt-1"
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={pending}
-                              onClick={() => link(row, null)}
-                              aria-label={'Gỡ liên kết ' + row.title}
-                            >
-                              <Unlink /> Gỡ liên kết
-                            </Button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-                <div className="finance-buttons">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pending || unlinked.length === 0}
-                    onClick={() => show({ screen: 'link', id: item.id })}
-                  >
-                    <Link2 />
-                    Liên kết khoản chi
-                  </Button>
-                  {!item.entries.length && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={pending}
-                      onClick={() => {
-                        if (confirm('Hủy dự tính “' + item.title + '”?')) {
-                          void commit({ op: 'cancel-plan', id: item.id, revision: item.revision });
-                        }
-                      }}
-                    >
-                      Hủy dự tính
-                    </Button>
-                  )}
-                </div>
-                {!unlinked.length && (
-                  <small className="mt-1 block text-muted-foreground">
-                    Kỳ này không có khoản chi chưa liên kết.
-                  </small>
-                )}
-              </article>
-            ))}
             <Button
               type="button"
-              className="mt-4"
+              className="mt-4 mb-2 ml-auto flex"
               disabled={pending}
               onClick={() => show({ screen: 'new' })}
             >
               <Plus />
               Thêm dự tính
             </Button>
+            {items.length ? (
+              <div className="overflow-hidden rounded-lg border border-border">
+                <Table className="plan-table" role="table" aria-label="Các khoản dự tính">
+                  <TableHeader className="bg-muted" role="rowgroup">
+                    <TableRow role="row">
+                      <TableHead scope="col" className="plan-description">
+                        Khoản dự tính
+                      </TableHead>
+                      <TableHead scope="col" className="plan-amount">
+                        Dự tính (đ)
+                      </TableHead>
+                      <TableHead scope="col" className="plan-amount">
+                        Đã chi (đ)
+                      </TableHead>
+                      <TableHead scope="col" className="plan-amount">
+                        Còn lại (đ)
+                      </TableHead>
+                      <TableHead scope="col" className="plan-actions">
+                        <span className="sr-only">Thao tác</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody role="rowgroup">
+                    {items.map((item) => (
+                      <TableRow key={item.id} role="row">
+                        <TableHead scope="row" className="plan-description">
+                          <span className="font-semibold">{item.title}</span>
+                          {item.note && (
+                            <p className="mt-1 text-xs text-muted-foreground">{item.note}</p>
+                          )}
+                          {item.entries.length > 0 && (
+                            <details className="mt-1 font-normal">
+                              <summary className="cursor-pointer text-xs text-primary">
+                                {item.entries.length} khoản chi đã liên kết
+                              </summary>
+                              <ul className="finance-history text-xs">
+                                {item.entries.map((row) => (
+                                  <li key={row.id}>
+                                    <div>
+                                      <b>{row.title}</b>
+                                      <small>
+                                        {dateLabel(row.date)} ·{' '}
+                                        {accounts.get(row.account) ?? 'Tài khoản đã lưu'}
+                                      </small>
+                                    </div>
+                                    <div>
+                                      <b>{vnd(row.amount)}</b>
+                                      <Button
+                                        className="ml-1"
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={pending}
+                                        onClick={() => link(row, null)}
+                                        aria-label={'Gỡ liên kết ' + row.title}
+                                      >
+                                        <Unlink /> Gỡ liên kết
+                                      </Button>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                        </TableHead>
+                        <TableCell className="plan-amount">
+                          {item.amount.toLocaleString('vi-VN')}
+                        </TableCell>
+                        <TableCell className="plan-amount">
+                          {item.paid.toLocaleString('vi-VN')}
+                        </TableCell>
+                        <TableCell className="plan-amount font-semibold">
+                          {item.remaining.toLocaleString('vi-VN')}
+                          {item.over > 0 && (
+                            <small className="plan-over block text-xs font-medium">
+                              Vượt {vnd(item.over)}
+                            </small>
+                          )}
+                        </TableCell>
+                        <TableCell className="plan-actions">
+                          <DropdownMenu.Root modal={false}>
+                            <DropdownMenu.Trigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="size-11 sm:size-8"
+                                aria-label={'Thao tác ' + item.title}
+                                disabled={pending}
+                              >
+                                <Ellipsis />
+                              </Button>
+                            </DropdownMenu.Trigger>
+                            <DropdownMenu.Portal container={dialog}>
+                              <DropdownMenu.Content
+                                className="plan-menu"
+                                align="end"
+                                sideOffset={4}
+                                collisionBoundary={dialog}
+                              >
+                                <DropdownMenu.Item
+                                  onSelect={() => show({ screen: 'edit', id: item.id })}
+                                >
+                                  <Pencil /> Sửa dự tính
+                                </DropdownMenu.Item>
+                                <DropdownMenu.Item
+                                  disabled={!unlinked.length}
+                                  onSelect={() => show({ screen: 'link', id: item.id })}
+                                >
+                                  <Link2 /> Liên kết khoản chi
+                                </DropdownMenu.Item>
+                                {item.paid === 0 && (
+                                  <DropdownMenu.Item
+                                    className="text-destructive"
+                                    onSelect={() => {
+                                      if (confirm('Hủy dự tính “' + item.title + '”?')) {
+                                        void commit({
+                                          op: 'cancel-plan',
+                                          id: item.id,
+                                          revision: item.revision,
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    <Trash2 /> Hủy dự tính
+                                  </DropdownMenu.Item>
+                                )}
+                              </DropdownMenu.Content>
+                            </DropdownMenu.Portal>
+                          </DropdownMenu.Root>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
+              <p className="py-4 text-sm text-muted-foreground">Kỳ này chưa có khoản dự tính.</p>
+            )}
+            {!!items.length && !unlinked.length && (
+              <p className="mt-2 text-xs text-muted-foreground">Kỳ này không có khoản chi chưa liên kết.</p>
+            )}
           </>
         )}
 
@@ -308,6 +382,7 @@ export function PlannedExpenses({ book, month, liquid, pending, error, clearErro
                 placeholder="Ví dụ 800.000"
                 maxLength={22}
                 defaultValue={plan?.amount.toLocaleString('vi-VN')}
+                onChange={formatPlanAmount}
                 required
               />
             </label>

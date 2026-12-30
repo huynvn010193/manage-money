@@ -18,6 +18,7 @@
 - **Bổ sung 29/12/2026 · Q13.** Có nút “Xóa tài khoản” cho ví đã ngừng và hết số dư. Sau xác nhận, ứng dụng kiểm tra lại tham chiếu rồi xóa tài khoản và các dòng đã hủy trong cùng transaction. Đã thử AT19 với MongoDB tạm và Chrome ở 360, 375, 768, 1024, 1280 và 1440 px, gồm hủy, xác nhận dựa trên dữ liệu cũ, lỗi phản hồi, gửi lại và hoàn tác khi xóa thất bại.
 - **Định dạng ngày · Q14.** Sổ, biểu mẫu và báo cáo dùng dd/mm/yyyy. Dùng lịch trình duyệt hoặc nhập trực tiếp. Đã thử AT20 trên Chrome en-US ở 360, 375, 768, 1024, 1280 và 1440 px, kiểm tra ngày đã lưu dạng ISO, từ chối ngày sai và chuyển ô bằng Enter.
 - **Chọn ngày linh động · Q15.** Cho nhập bù và ghi trước ngày tương lai với thu, chi và chuyển giữa các tài khoản lưu động. Đã thử AT21 với MongoDB tạm và Chrome ở 360, 375, 768, 1024, 1280 và 1440 px. Kiểm tra kỳ đã gán, số dư theo mốc phát sinh và việc giữ số dư sau khi xóa chi tiết.
+- **Vị trí dòng nhập · 30/12/2026.** Đặt dòng mới ở cuối nhóm hôm nay khi mở kỳ đang dùng. Đã thử thứ tự hai ngày, nhóm hôm nay trống, Enter giữ ngày và tài khoản, và lỗi lưu với MongoDB tạm. Kiểm tra Chrome ở 360, 375, 768, 1024, 1280 và 1440 px. Probe còn báo độ tương phản của chữ gợi ý tìm kiếm và phần tổng lưu động xuống dòng ở 360 và 375 px.
 
 - **Q02 đã chốt.** Chốt Q09 về gợi ý số dư khi chuyển kỳ. Khi mở kỳ, cho nhập F2 là số lưu động đầu kỳ. Cộng các khoản thu thêm G5 và trừ chi G25 cùng kỳ để tính E5. Xác nhận Q02a về số âm và Q07 về nhóm chi, ký hiệu trong sổ.
 - **Thực hiện BR02, BR03.** Tạo accounts, categories và transactions. Nhập số dư đầu, thu, chi, chuyển tiền, sửa, hủy, lọc và nhập liên tiếp. Hiển thị lịch sử và số dư từng tài khoản.
@@ -26,6 +27,7 @@
 ## Phase 3 — Tiết kiệm và công nợ
 
 - **Tiến độ 28/12/2026.** Đã triển khai số dư tiết kiệm, gửi/rút gốc, ghi lãi thực nhận, mở dư nợ hoặc giải ngân mới, trả/thu gốc từng phần, tất toán và xem lịch sử. Kiểm thử trên MongoDB tạm theo AT02, AT03 và AT09, gồm gửi lặp, sửa/hủy và hai kỳ cùng thanh toán. Đã thử các luồng trên Chrome ở 360, 375, 768, 1024, 1280 và 1440 px.
+- **Khóa Tiết kiệm 30/12/2026.** Đã thử mã sai, mã đúng có số 0 đầu, kiểm tra dữ liệu gửi xuống khi tải lại và chặn sửa giao dịch tiết kiệm khi chưa mở khóa. Đã kiểm tra hộp nhập mã trên Chrome ở 360, 375, 768, 1024, 1280 và 1440 px với MongoDB tạm.
 - **Q05 đã xác nhận khoản vay mua xe là dư phải trả hiện tại.** Chốt chiều khoản G10 và nhu cầu theo dõi lãi, kỳ hạn. Xác nhận Q04 về tiết kiệm.
 - **Thực hiện BR03–BR05.** Bổ sung tài khoản tiết kiệm, giao dịch lãi, collection debts và liên kết với giao dịch gốc. Hiển thị chi tiết từng khoản, tổng tiết kiệm, tổng phải thu và phải trả riêng.
 - **Nghiệm thu.** Đạt AT02, AT03, AT07, AT09. Kiểm tra dư nợ khởi tạo, tất toán, sửa lần trả trước, hủy giải ngân khi đã trả một phần và hai lần trả đồng thời vượt dư. Đối chiếu số dư sau khi gửi và rút gốc.
@@ -33,6 +35,8 @@
 ## Phase 4 — Dự tính chi và số còn có thể dùng
 
 - **Đã triển khai phần theo từng kỳ.** Đã có lập, sửa, hủy dự tính, gắn/gỡ khoản chi và tổng đã chi, còn lại, vượt dự tính. Thử theo AT04 trên MongoDB tạm, gồm lưu lặp, khoản trả nhiều lần, chi vượt, chỉnh sửa và hủy. Đã kiểm tra luồng tạo, liên kết, gỡ liên kết trên Chrome ở 360, 375, 768, 1024, 1280 và 1440 px. Quy tắc chuyển tiếp và dữ liệu dự tính của bảng cũ còn chờ Q06.
+- **Định dạng số tiền khi nhập.** Ô dự tính tự chèn dấu chấm hàng nghìn. Đã thử thêm ở 1440 px và sửa giữa số ở 375 px trên Chrome, gồm vị trí con trỏ và số nguyên lưu vào MongoDB tạm.
+- **Bảng trong popup Dự tính chi.** Đã thử tên dài, số tiền hàng tỷ và chênh lệch âm trên Chrome ở 360, 375, 768, 1024, 1280 và 1440 px. Bảng vừa khung ở cả sáu độ rộng. Luồng thêm, sửa, liên kết, gỡ liên kết và xác nhận hủy đã qua kiểm thử với MongoDB tạm.
 - **Cần chốt Q06** và đối chiếu công thức với Q02.
 - **Thực hiện BR06.** Tạo planned_expenses, liên kết khoản chi thực tế với dự tính. Hiển thị tổng dự tính, đã chi, chưa chi, vượt dự tính và số có thể chi tại mốc xem.
 - **Nghiệm thu.** Đạt AT04, AT07. Kiểm tra khoản trả nhiều lần, chi vượt, chi ngoài kế hoạch, sửa ngày sang kỳ khác và hủy liên kết. Tổng kế hoạch khớp từng dòng, mỗi lần thanh toán chỉ trừ số dư một lần.

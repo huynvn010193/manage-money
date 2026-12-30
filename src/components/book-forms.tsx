@@ -10,6 +10,7 @@ import { Button } from './ui/button';
 export type Persist = (change: Change) => Promise<boolean>;
 type Props = {
   accounts: Account[];
+  savingsToken?: string;
   save: Persist;
   pending: boolean;
   error: string;
@@ -18,7 +19,7 @@ type Props = {
   today: string;
 };
 
-export function Accounts({ accounts, save, pending, error, clearError, start, today }: Props) {
+export function Accounts({ accounts, savingsToken, save, pending, error, clearError, start, today }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement | null>(null);
@@ -38,7 +39,7 @@ export function Accounts({ accounts, save, pending, error, clearError, start, to
     setChecking(true);
     deleteButton.current = button;
     try {
-      const result = await readAccountDeletion(account.id);
+      const result = await readAccountDeletion(account.id, savingsToken);
       if (result.data) setDeletion(result.data);
       else setNotice({ text: result.error, error: true });
     } catch {
@@ -228,7 +229,7 @@ export function Accounts({ accounts, save, pending, error, clearError, start, to
                 <label>
                   Loại tài khoản
                   <select name="kind">
-                    {Object.entries(accountKinds).map(([k, t]) => (
+                    {Object.entries(accountKinds).filter(([kind]) => savingsToken || kind !== 'savings').map(([k, t]) => (
                       <option value={k} key={k}>
                         {t}
                       </option>

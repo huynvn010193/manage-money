@@ -7,6 +7,7 @@ import { PeriodForm } from '@/components/period-form';
 import { readLedger } from '@/lib/ledger';
 import { allowsBookRequest } from '@/lib/request-access';
 import { vietnamDate } from '@/lib/period';
+import { savingsBook } from '@/lib/savings-access';
 
 export default async function Home({
   searchParams,
@@ -77,7 +78,7 @@ export default async function Home({
             {result ? (
               <CashBook
                 key={result.selected._id.toHexString() + ':' + filter}
-                initial={result.book}
+                initial={savingsBook(result.book, false)}
                 period={result.selected._id.toHexString()}
                 month={month}
                 today={vietnamDate()}

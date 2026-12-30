@@ -34,6 +34,8 @@ test(
           MONGODB_URI: uri,
           MONGODB_DB: 'test_money',
           MONGODB_COLLECTION: 'ledger',
+          SAVINGS_PIN: '01234',
+          SAVINGS_SESSION_SECRET: 'savings-keyboard-test-only-secret-01234',
         },
         stdio: ['ignore', 'pipe', 'inherit'],
       },
@@ -86,6 +88,9 @@ test(
     await cell('account').selectOption({ label: 'Ví B' });
     const date = await cell('date').inputValue();
     assert.match(date, /^\d{2}\/\d{2}\/\d{4}$/);
+    assert.equal(await page.locator('.subtotal + .draft-row').count(), 1);
+    assert.equal(await page.locator('tr.subtotal td').first().innerText(), 'Đã chi ngày ' + date);
+    assert.equal(await page.locator('tr.subtotal td').nth(1).innerText(), '0 đ');
     const account = await cell('account').inputValue();
     for (let i = 1; i <= 3; i++) {
       await cell('title').fill('Ăn sáng ' + i);
@@ -99,6 +104,7 @@ test(
       assert.equal(await cell('title').inputValue(), '');
       assert.equal(await cell('amount').inputValue(), '');
       assert.equal(await count(), i);
+      assert.equal(await page.locator('.saved-row + .draft-row').count(), 1);
     }
     assert.equal(await page.locator('.spent dd').innerText(), '105.000 đ');
     await cell('title').fill('Nhập thiếu');
@@ -178,12 +184,18 @@ test(
     await saved();
     assert.equal(await page.locator('tr.subtotal').count(), 2);
     assert.equal(await page.locator('.spent dd').innerText(), '135.000 đ');
+    assert.ok((await page.locator('.draft-row + .subtotal').innerText()).includes(yesterdayLabel));
+    await click('Thêm dòng');
+    assert.ok(await focused(cell('title')));
+    assert.equal(await cell('date').inputValue(), date);
     const lastExpense = page.locator('.saved-row').last();
     await lastExpense.locator('[data-field=amount]').press('Enter');
     assert.ok(await focused(cell('amount')));
     assert.equal(await cell('date').inputValue(), yesterdayLabel);
     assert.equal(await c.countDocuments({ type: 'transaction', occurred_on: yesterday }), 1);
     assert.equal(await cell('account').inputValue(), account);
+    assert.equal(await page.locator('.saved-row + .draft-row').count(), 1);
+    assert.equal(await page.locator('.draft-row + .subtotal').count(), 0);
     const handle = await lastExpense.locator('[data-field=title]').inputValue();
     page.once('dialog', (dialog) => dialog.accept());
     await lastExpense.getByRole('button', { name: 'Hủy giao dịch' }).click();
@@ -210,5 +222,92 @@ test(
     await page.getByRole('button', { name: 'Đóng', exact: true }).click();
     assert.equal(await page.locator('.spent dd').innerText(), '1.234.657.890 đ');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+
+    const planDialog = page.locator('.plan-dialog[open]');
+    const planAmount = planDialog.getByLabel('Số tiền dự tính (đ)');
+    const planTable = planDialog.getByRole('table', { name: 'Các khoản dự tính' });
+    const planRow = planTable.getByRole('row').filter({ hasText: 'Tiền điện thử' });
+    const openPlanMenu = () =>
+      planRow.getByRole('button', { name: 'Thao tác Tiền điện thử' }).press('Enter');
+    const readPlan = () => c.findOne({ type: 'planned_expense', title: 'Tiền điện thử' });
+    await page.setViewportSize({ width: 1440, height: 820 });
+    await page.locator('.plan-summary').click();
+    await click('Thêm dự tính');
+    await planDialog.getByLabel('Tên dự tính').fill('Tiền điện thử');
+    await planAmount.pressSequentially('100000');
+    assert.equal(await planAmount.inputValue(), '100.000');
+    await click('Lưu dự tính');
+    await planRow.waitFor();
+    assert.deepEqual(await planRow.getByRole('cell').allTextContents(), [
+      '100.000', '0', '100.000', '',
+    ]);
+    assert.equal(Number((await readPlan()).planned_amount), 100000);
+
+    await page.setViewportSize({ width: 375, height: 710 });
+    await openPlanMenu();
+    await planDialog.getByRole('menuitem', { name: 'Sửa dự tính' }).click();
+    assert.equal(await planAmount.inputValue(), '100.000');
+    await planAmount.press('Home');
+    await planAmount.press('ArrowRight');
+    await planAmount.pressSequentially('2');
+    assert.equal(await planAmount.inputValue(), '1.200.000');
+    assert.equal(await planAmount.evaluate((input) => input.selectionStart), 3);
+    await click('Lưu dự tính');
+    await planRow.waitFor();
+    assert.equal(Number((await readPlan()).planned_amount), 1200000);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+    assert.ok(await planTable.evaluate((table) => table.scrollWidth === table.clientWidth));
+
+    await openPlanMenu();
+    await planDialog.getByRole('menuitem', { name: 'Liên kết khoản chi' }).click();
+    const expensePicker = planDialog.getByLabel('Khoản chi thực tế');
+    const linkedExpense = expensePicker.getByRole('option', { name: /Mua đồ gia dụng/ });
+    await expensePicker.selectOption({ value: await linkedExpense.getAttribute('value') });
+    await click('Lưu liên kết');
+    await planRow.getByText('Vượt 1.233.367.890 đ').waitFor();
+    await page.setViewportSize({ width: 360, height: 710 });
+    const linkedAmount = planRow.getByRole('cell', { name: '1.234.567.890', exact: true });
+    assert.equal(await linkedAmount.evaluate((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return range.getClientRects().length;
+    }), 1);
+    await planRow.getByText('1 khoản chi đã liên kết', { exact: true }).click();
+    await planRow.getByRole('button', { name: 'Gỡ liên kết Mua đồ gia dụng' }).click();
+    await planRow.getByText('1 khoản chi đã liên kết', { exact: true }).waitFor({ state: 'hidden' });
+    assert.equal(await count(), 5);
+    await openPlanMenu();
+    page.once('dialog', (dialog) => dialog.accept());
+    await planDialog.getByRole('menuitem', { name: 'Hủy dự tính' }).click();
+    await planDialog.getByText('Kỳ này chưa có khoản dự tính.', { exact: true }).waitFor();
+    await planDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+    const lockedSavings = page.getByRole('button', { name: 'Tiết kiệm Đang khóa' });
+    const unlockDialog = page.getByRole('dialog', { name: 'Mở khóa Tiết kiệm' });
+    const code = unlockDialog.getByLabel('Mã mở khóa');
+    await lockedSavings.click();
+    await code.fill('01235');
+    await click('Mở khóa');
+    await unlockDialog.getByRole('alert').filter({ hasText: 'Mã mở khóa không đúng.' }).waitFor();
+    await code.fill('01234');
+    await click('Mở khóa');
+    const savingsDialog = page.getByRole('dialog', { name: 'Tiết kiệm', exact: true });
+    await savingsDialog.getByRole('button', { name: 'Thêm khoản tiết kiệm' }).click();
+    const newSavings = page.getByRole('dialog', { name: 'Thêm khoản tiết kiệm' });
+    await newSavings.getByLabel('Tên khoản tiết kiệm').fill('Quỹ riêng thử');
+    await newSavings.getByLabel('Số dư ban đầu (đ)').fill('8754321');
+    await click('Tạo khoản tiết kiệm');
+    await savingsDialog.getByRole('heading', { name: 'Quỹ riêng thử' }).waitFor();
+    assert.equal(await c.countDocuments({ type: 'account', kind: 'savings', name: 'Quỹ riêng thử' }), 1);
+    assert.match(await savingsDialog.innerText(), /8\.754\.321 đ/);
+
+    const reloaded = await page.reload();
+    await lockedSavings.waitFor();
+    assert.ok(!(await reloaded.text()).includes('Quỹ riêng thử'));
+    assert.ok(!(await page.locator('body').innerText()).includes('8.754.321 đ'));
+    await lockedSavings.click();
+    await code.fill('01234');
+    await click('Mở khóa');
+    await savingsDialog.getByRole('heading', { name: 'Quỹ riêng thử' }).waitFor();
   },
 );

@@ -74,6 +74,8 @@ Theo dõi từng khoản bằng một tài khoản tiết kiệm. Xem số dư t
 
 Phase 3 ghi theo số thực nhận. Khi tạo khoản tiết kiệm đã có, nhập số dư tại ngày bắt đầu theo dõi. Gửi và rút gốc dùng giao dịch chuyển giữa hai tài khoản, cập nhật cả hai số dư. Ghi lãi cần chọn tài khoản thực nhận. Nhận lãi vào ví chỉ tăng số dư ví, đồng thời gắn khoản lãi với sổ tiết kiệm để tra lịch sử. Màn hình hiển thị số dư hiện tại cùng tổng gốc đã gửi, đã rút và lãi đã ghi từ lúc theo dõi. Tự tính lãi, kỳ hạn và phân tách gốc/lãi có sẵn chờ Q04.
 
+**30/12/2026.** Khi mở hoặc tải lại sổ, Tiết kiệm hiển thị trạng thái khóa. Bấm vào mục và nhập đúng mã để xem số dư, tài khoản và lịch sử tiết kiệm. Ví dụ khi tải lại trang sau khi xem số dư, mục này yêu cầu nhập lại mã. Tổng thu chi cả kỳ vẫn tính theo đầy đủ giao dịch. Chỉ lưu `SAVINGS_PIN` và `SAVINGS_SESSION_SECRET` trong biến môi trường phía máy chủ.
+
 ### BR05 — Công nợ
 
 Theo dõi riêng khoản phải thu và phải trả theo đối tác, ngày mở, gốc và lịch sử thanh toán. Dư gốc = dư khi bắt đầu theo dõi + gốc phát sinh − gốc đã thanh toán kể từ mốc theo dõi. Khoản mới ghi phát sinh qua giao dịch. Cho phép trả từng phần, tất toán khi dư bằng 0. Chặn trả vượt dư và thao tác sửa hoặc hủy khiến dư âm tại bất kỳ ngày nào.
@@ -85,6 +87,10 @@ Trong mục Công nợ, “Dư nợ đã có” ghi số gốc còn lại mà kh
 ### BR06 — Dự tính chi
 
 Lập, sửa, hủy từng khoản dự tính theo kỳ với nội dung, số tiền và ghi chú. Lập kế hoạch chưa làm giảm số dư. Khi thanh toán, liên kết giao dịch chi với khoản dự tính. Cho phép nhiều lần thanh toán. Phần chưa chi từng khoản = lớn hơn giữa 0 và (dự tính − tổng chi đã liên kết). Hiển thị riêng số vượt dự tính. Hủy giao dịch khôi phục phần chưa chi tương ứng. Chỉ hủy kế hoạch còn liên kết sau khi xử lý liên kết, giữ lịch sử chi thực tế.
+
+Khi thêm hoặc sửa dự tính, ô số tiền tự chèn dấu chấm phân cách hàng nghìn lúc nhập. Ví dụ gõ `100000` sẽ thấy `100.000` và lưu 100.000 đ.
+
+Popup Dự tính chi hiển thị mỗi khoản một dòng với số dự tính, đã chi và còn lại. Khi chi vượt, số vượt xuất hiện cùng cột Còn lại. Trên điện thoại, tên khoản và menu thao tác nằm trên hàng số tiền.
 
 Theo Q06, số có thể chi dự kiến = số lưu động theo sổ tại mốc xem − tổng phần chưa chi trong kỳ. Hiển thị số âm khi thiếu tiền. Không trừ lần nữa khoản đã chi.
 
@@ -172,6 +178,7 @@ Với kỳ còn chi tiết, chọn tháng và năm, xem tổng thu, tổng chi, 
 
 - Trên máy tính, nhập ngay tại dòng mới. Dùng Tab và Shift+Tab để tiến, lùi giữa các ô, Enter ở bất kỳ cột nào để lưu dòng hợp lệ và xuống cùng cột ở dòng kế tiếp, Esc để hủy phần đang sửa. Giữ ngày và tài khoản vừa nhập ở dòng mới, xóa nội dung, số tiền và ghi chú. Khi sửa dòng đã lưu, Enter chuyển xuống cùng cột ở giao dịch hiển thị tiếp theo, bỏ qua tiêu đề ngày và dòng bị lọc. Nếu thiếu dữ liệu hoặc lưu lỗi, giữ bản nháp và chỉ rõ ô cần sửa. Cho sửa trực tiếp tại dòng đã lưu. Hiển thị rõ ô đang nhập và trạng thái đang lưu, đã lưu hoặc lỗi.
 - Mặc định ngày hiện tại khi bắt đầu nhập kỳ đang dùng. Giữ ngày và tài khoản vừa chọn khi nhập liên tiếp, xóa nội dung và số tiền sau khi lưu thành công. Khi chuyển kỳ, hiển thị kỳ mới và ngày mới trước lần nhập tiếp theo. Giữ nguyên bản nháp khi lưu lỗi và đưa con trỏ tới trường cần sửa. Chỉ tính vào tổng một lần khi lưu thành công.
+- **Đã xác nhận 30/12/2026.** Dòng nhập trên máy tính nằm cuối nhóm hôm nay khi mở kỳ đang dùng. Ví dụ dòng nhập ngày 30/12 nằm sau các giao dịch ngày 30/12 và trước nhóm ngày 29/12. Ngày chưa có giao dịch vẫn hiện chỗ nhập. Khi lưu một khoản với ngày khác, dòng nhập tiếp nằm cuối nhóm của ngày vừa lưu.
 - Trên điện thoại, mỗi dòng hiển thị ngày, nội dung và số tiền. Chạm dòng để sửa, dùng “Thêm giao dịch” để nhập với bàn phím số và “Lưu và nhập tiếp” cho nhiều khoản cùng ngày. Chỉ hiện trường phù hợp với nghiệp vụ. Tránh cuộn ngang toàn trang và giữ nút lưu trong vùng nhìn thấy khi bàn phím mở.
 
 ### UI03 — Quy trình thiết kế và kiểm tra
@@ -242,7 +249,7 @@ Các quyết định ngày 28/12/2026 được ghi cùng mã câu hỏi. Chỉ p
 | Q07 | Dòng đỏ và ô xanh có ý nghĩa gì? Xăng xe Future, điện, nước, phát sinh có nằm trong tổng chi và có thể trùng nhau không? | 2 |
 | Q08 | Khi chuyển sang website, cần giữ bao nhiêu kỳ lịch sử hay chỉ nhập số dư, tiết kiệm và nợ tại ngày bắt đầu? Ô ngày trống có kế thừa ngày gần nhất trong cùng khối không? | 1 |
 | Q09 | **Còn mở.** Khi bấm chuyển kỳ, bạn muốn tự nhập F2 như hiện tại hay để website điền sẵn số thực tế I8 vừa đối soát của kỳ cũ cho bạn sửa? Nếu chưa đủ số thực tế, đề xuất để trống cho nhập tay. | 2 |
-| Q10 | **Đã chốt 28/12/2026.** Website dành cho một mình chủ dự án, bỏ đăng nhập ứng dụng. Ví dụ mở sổ trực tiếp trên máy cá nhân. Dùng MongoDB như save-pass-web. Đã xác nhận ngày 28/12/2026 sử dụng database và collection cùng tên manage-money. | 1 |
+| Q10 | **Đã chốt 28/12/2026.** Website dành cho một mình chủ dự án, bỏ đăng nhập ứng dụng. Ví dụ mở sổ trực tiếp trên máy cá nhân. Dùng MongoDB như save-pass-web. Đã xác nhận ngày 28/12/2026 sử dụng database và collection cùng tên manage-money. **Bổ sung 30/12/2026.** Riêng Tiết kiệm có mã mở khóa, ví dụ tải lại sổ sẽ ẩn số dư và yêu cầu mở khóa lại. | 1, 3 |
 | Q11 | **Đã chốt 28/12/2026.** Cho xóa chi tiết kỳ cũ và chỉ giữ một dòng M–S theo ảnh. Ví dụ tháng 11/2026 còn xem tổng chi và tiền điện nhưng không mở được hóa đơn. | 5 |
 | Q12 | **Đã chốt 29/12/2026.** Có thể chọn bất kỳ kỳ đã đóng nào để xóa chi tiết. Ví dụ xóa chi tiết kỳ 10/2026 vẫn giữ sổ các kỳ 09/2026 và 11/2026 cùng số dư đúng mốc của từng kỳ. | 5 |
 | Q13 | **Đã chốt 29/12/2026.** Thêm thao tác “Xóa tài khoản” và hỏi xác nhận. Ví dụ một ví tạo nhầm đã ngừng, còn 0 đ và chỉ có một khoản chi đã hủy có thể được xóa cùng khoản chi đó. | 2 |
@@ -256,7 +263,7 @@ Các quyết định ngày 28/12/2026 được ghi cùng mã câu hỏi. Chỉ p
 | AT01 | Đầu kỳ 1.000.000 đ, thu 500.000 đ, chi 100.000 đ, chuyển 200.000 đ sang ví ban đầu trống. Gửi lại cùng yêu cầu chuyển. | Tài khoản nguồn còn 1.200.000 đ, ví 200.000 đ, tổng 1.400.000 đ, thu 500.000 đ, chi 100.000 đ. |
 | AT02 | Gửi 300.000 đ, rút 100.000 đ, nhận lãi 5.000 đ vào ví. | Gốc tiết kiệm tăng 200.000 đ, thu tăng 5.000 đ, tổng tiền tăng 5.000 đ. |
 | AT03 | Cho vay 500.000 đ, thu lại 200.000 đ rồi thử thu 350.000 đ. Lặp lại theo chiều đi vay. | Mỗi trường hợp còn 300.000 đ sau lần đầu, từ chối lần vượt dư. Thu chi tiêu dùng không đổi. |
-| AT04 | Dự tính 800.000 đ, có 2.000.000 đ lưu động, trả 300.000 đ rồi hủy giao dịch. | Sau trả còn dự tính 500.000 đ, sau hủy còn 800.000 đ. Số có thể chi đều là 1.200.000 đ. |
+| AT04 | Dự tính 800.000 đ, có 2.000.000 đ lưu động, trả 300.000 đ rồi hủy giao dịch. Xem bảng dự tính và dùng menu thao tác trên máy tính, điện thoại. | Dòng dự tính hiển thị số dự tính, đã chi và còn lại theo cột. Sau trả còn dự tính 500.000 đ, sau hủy còn 800.000 đ. Số có thể chi đều là 1.200.000 đ. |
 | AT05 | Sổ 100.000 đ, thực tế 110.000 đ. Bổ sung thu 10.000 đ đúng ngày và đo lại. | Lần đầu lệch −10.000 đ, lần sau bằng 0. Giữ được cả hai lần. |
 | AT06 | Qua đầu tháng và ngày nhận lương. Bấm “Chuyển kỳ mới” giữa hai khoản chi cùng ngày. Thử bấm hai lần và thử lỗi khi tạo kỳ. | Chỉ nút chuyển kỳ mới mở kỳ tiếp theo. Bấm lặp chỉ tạo một kỳ. Khi lỗi, kỳ cũ vẫn mở. Hai khoản chi thuộc hai kỳ sau khi chuyển thành công. |
 | AT07 | Mở ứng dụng từ máy cá nhân, thử truy cập trực tiếp từ mạng ngoài và gửi thao tác ghi từ website khác. Trên Vercel, thử tên miền chính thức với và không có phiên đăng nhập, rồi thử địa chỉ triển khai khác. | Mở thẳng sổ trên máy cá nhân. Vercel yêu cầu đăng nhập trước khi cho mở sổ qua tên miền chính thức. Truy cập ngoài phạm vi riêng và yêu cầu ghi khác nguồn bị chặn. Thông tin kết nối MongoDB chỉ nằm trên máy chủ. |
@@ -264,7 +271,7 @@ Các quyết định ngày 28/12/2026 được ghi cùng mã câu hỏi. Chỉ p
 | AT09 | Khởi tạo khoản phải trả còn 9.000.000 đ, trước đó từng trả 3.000.000 đ. Sau mốc khởi tạo trả thêm 1.000.000 đ. | Dư lúc bắt đầu là 9.000.000 đ, sau lần trả mới còn 8.000.000 đ. Chỉ lần trả mới làm giảm tiền trong tài khoản kể từ mốc khởi tạo. |
 | AT10 | F2 đầu kỳ 2.000.000 đ, thu thêm 500.000 đ, chi 300.000 đ. Nhập đủ số dư thực tế tổng 2.100.000 đ. | Thu trừ chi là +200.000 đ, E5 là 2.200.000 đ và J8 là +100.000 đ. Nếu thiếu F2 hoặc thiếu số thực tế, báo thiếu dữ liệu đối soát. |
 | AT11 | Kỳ cũ còn theo bảng 2.200.000 đ, thực tế 2.100.000 đ, còn nợ 500.000 đ và tiết kiệm 3.000.000 đ. Bấm chuyển kỳ, nhập F2 mới 2.100.000 đ rồi chi 100.000 đ. | G5 và G25 ban đầu bằng 0, E5 mới từ 2.100.000 đ còn 2.000.000 đ sau chi. Kỳ cũ vẫn lệch +100.000 đ, kỳ mới chờ đối soát. Nợ và tiết kiệm giữ nguyên. |
-| AT12 | Trên máy tính, nhập ba khoản chi cùng ngày bằng bàn phím, sửa một số tiền rồi hủy lần sửa tiếp theo bằng Esc. | Ba dòng được lưu đúng một lần. Sau Enter ở cột Số tiền, con trỏ xuống ô Số tiền của dòng tiếp, giữ ngày và tài khoản. Thử thêm với cột Nội dung, khi lọc và khi qua dòng tổng ngày. Tổng chi phản ánh lần sửa đã lưu. Tiêu đề vẫn thấy khi cuộn sổ dài. |
+| AT12 | Trên máy tính, nhập ba khoản chi cùng ngày bằng bàn phím, sửa một số tiền rồi hủy lần sửa tiếp theo bằng Esc. Xem sổ có giao dịch hôm nay và hôm qua. | Ba dòng được lưu đúng một lần. Sau Enter ở cột Số tiền, con trỏ xuống ô Số tiền của dòng tiếp, giữ ngày và tài khoản. Dòng nhập của hôm nay nằm trước nhóm hôm qua. Thử thêm với cột Nội dung, khi lọc và khi qua dòng tổng ngày. Tổng chi phản ánh lần sửa đã lưu. Tiêu đề vẫn thấy khi cuộn sổ dài. |
 | AT13 | Trên điện thoại 360 và 375 px, nhập liên tiếp hai khoản, giả lập lỗi lưu khoản thứ hai rồi thử lại. | Bản nháp còn đủ dữ liệu, nút lưu dễ chạm khi mở bàn phím, tổng chi chỉ cộng hai khoản đúng một lần. |
 | AT14 | Kiểm tra các độ rộng UI03 với nội dung dài, số tiền 1.234.567.890 đ và chênh lệch âm. Xem kỳ trước rồi quay lại kỳ hiện tại. | Số tiền đọc đủ, trang không tràn ngang, trạng thái có nhãn, tương phản đạt UI03. Xem báo cáo không tạo kỳ mới. |
 | AT15 | Cùng ngày 18/12 chi 35.000 đ và 70.000 đ. Ngày 17/12 thu 2.000.000 đ và chi 485.000 đ. Sửa ngày khoản 70.000 đ sang 17/12 rồi hủy khoản đó. | Tổng chi 18/12 và 17/12 lần lượt là 105.000 đ và 485.000 đ, sau sửa là 35.000 đ và 555.000 đ, sau hủy là 35.000 đ và 485.000 đ. Thử cả hai kỳ cùng ngày, lọc chi và kiểm tra trên điện thoại. Tổng chi cả kỳ lần lượt là 590.000 đ, 590.000 đ và 520.000 đ, luôn nổi bật và giữ nguyên khi lọc. |

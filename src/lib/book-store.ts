@@ -404,11 +404,12 @@ async function accountDeletionEntries(c: Store, session: ClientSession, wallet: 
   return rows;
 }
 
-export async function previewAccountDeletion(id: string): Promise<AccountDeletion> {
+export async function previewAccountDeletion(id: string, allowSavings = true): Promise<AccountDeletion> {
   const c = await bookCollection();
   return readSnapshot(async (session) => {
     const wallet = await c.findOne<WithId<Wallet>>({ type: 'account', _id: oid(id) }, { session });
     if (!wallet) throw new InputError('Tài khoản đã được xóa. Hãy tải lại sổ.');
+    if (!allowSavings && wallet.kind === 'savings') throw new InputError('Hãy mở khóa Tiết kiệm.');
     const rows = await accountDeletionEntries(c, session, wallet);
     return { id, name: wallet.name, revision: wallet.revision, voidedCount: rows.length };
   });
@@ -775,7 +776,46 @@ async function storePlan(
   );
 }
 
-async function apply(c: Store, session: ClientSession, { period, key, change: m }: Request) {
+async function requireLiquidAccounts(
+  c: Store,
+  session: ClientSession,
+  change: Change,
+  original: WithId<Entry> | null,
+) {
+  const locked = 'Hãy mở khóa Tiết kiệm.';
+  if (change.op === 'account' && change.kind === 'savings') throw new InputError(locked);
+  const accounts: ObjectId[] = [];
+  for (const id of [original?.from_account_id, original?.to_account_id, original?.savings_id]) {
+    if (id) accounts.push(id);
+  }
+  function add(id: string | undefined) {
+    if (id) accounts.push(oid(id));
+  }
+  switch (change.op) {
+    case 'account':
+    case 'delete-account':
+      add(change.id);
+      break;
+    case 'save':
+      add(change.line.account);
+      add(change.line.destination);
+      add(change.line.savings);
+      break;
+    case 'debt':
+    case 'debt-entry':
+      add(change.account);
+      break;
+    case 'reconcile':
+      if (Array.isArray(change.actual)) change.actual.forEach((row) => add(row.account));
+      break;
+  }
+  if (accounts.length && await c.findOne(
+    { type: 'account', kind: 'savings', _id: { $in: accounts } },
+    { session, projection: { _id: 1 } },
+  )) throw new InputError(locked);
+}
+
+async function apply(c: Store, session: ClientSession, { period, key, change: m }: Request, allowSavings: boolean) {
   const now = new Date(),
     periodId = oid(period);
   const conflict = 'Dữ liệu đã thay đổi. Hãy tải lại sổ trước khi sửa tiếp.';
@@ -784,7 +824,6 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
     { session },
   );
   if (!state) throw new InputError('Kỳ đã bị xóa hoặc không còn chi tiết.');
-  if (m.op === 'delete-account') return deleteAccount(c, session, m, now);
   const filter = {
     type: 'transaction' as const,
     period_id: periodId,
@@ -797,6 +836,9 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
           { session },
         )
       : null;
+
+  if (!allowSavings) await requireLiquidAccounts(c, session, m, current);
+  if (m.op === 'delete-account') return deleteAccount(c, session, m, now);
 
   if ((m.op === 'save' || m.op === 'debt-entry') && !m.id) {
     const repeat = await c.findOne<WithId<Entry>>(
@@ -1061,13 +1103,13 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
   return storeEntry(c, session, periodId, key, now, fields, current);
 }
 
-export async function changeBook(request: Request) {
+export async function changeBook(request: Request, allowSavings = true) {
   if (!/^[a-f0-9-]{36}$/.test(request.key)) throw new InputError('Mã yêu cầu không hợp lệ.');
   const c = await bookCollection();
   await ensureIndexes(c);
   const { client } = await database();
   const savedId = await client.withSession((session) =>
-    session.withTransaction(() => apply(c, session, request)),
+    session.withTransaction(() => apply(c, session, request, allowSavings)),
   );
   return readSnapshot(async (session) => {
     const period = await c.findOne<WithId<Period>>(

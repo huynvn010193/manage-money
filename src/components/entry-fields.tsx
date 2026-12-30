@@ -1,4 +1,5 @@
 import { kinds, type Field, type Line, type Account } from '@/lib/book';
+import { formatVndInput } from '@/lib/period';
 import { DateInput } from './date-input';
 import { TableCell } from './ui/table';
 
@@ -42,12 +43,7 @@ export function EntryFields({
       value: value[key],
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const raw = e.target.value;
-        const next = { ...value, [key]: raw };
-        if (key === 'amount' && /^[0-9.]*$/.test(raw)) {
-          const digits = raw.replaceAll('.', '');
-          next.amount = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-        }
-        onChange(next);
+        onChange({ ...value, [key]: key === 'amount' ? formatVndInput(raw) : raw });
       },
     };
     switch (key) {

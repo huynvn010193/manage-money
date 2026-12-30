@@ -7,6 +7,7 @@ import { changeBook } from '../src/lib/book-store';
 import { openPeriod, readLedger } from '../src/lib/ledger';
 import { database } from '../src/lib/db';
 import { vietnamDate } from '../src/lib/period';
+import { savingsBook } from '../src/lib/savings-access';
 
 test('Tiết kiệm, công nợ và số dư khớp sổ MongoDB', async (t) => {
   const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -105,6 +106,15 @@ test('Tiết kiệm, công nợ và số dư khớp sổ MongoDB', async (t) => 
   });
   assert.equal(credited.accounts[1].balance, 202_000);
   assert.equal(summarize(credited.entries).income, 7000);
+  const lockedBook = savingsBook(credited, false);
+  assert.deepEqual(lockedBook.accounts.map((a) => a.id), [bank.id]);
+  assert.equal(lockedBook.entries.length, 0);
+  assert.equal(lockedBook.financeHistory.length, 0);
+  assert.equal(lockedBook.totals.income, 7000);
+  const writeLocked = (change: Change) => changeBook({ period: first, key: randomUUID(), change }, false);
+  await assert.rejects(writeLocked(deposit), /mở khóa Tiết kiệm/);
+  await assert.rejects(writeLocked({ op: 'void', id: deposited.id, revision: deposited.revision }), /mở khóa Tiết kiệm/);
+  await assert.rejects(writeLocked({ ...wallet, id: saving.id, revision: saving.revision }), /mở khóa Tiết kiệm/);
 
   const old = {
     op: 'debt',

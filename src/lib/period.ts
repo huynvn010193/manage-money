@@ -45,4 +45,9 @@ export function openingBalance(input: string) {
   return n;
 }
 
+export function formatVndInput(value: string) {
+  if (!/^[\d.]*$/.test(value)) return value;
+  return value.replaceAll('.', '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 export const vnd = (n: number | null) => (n === null ? '—' : n.toLocaleString('vi-VN') + ' đ');

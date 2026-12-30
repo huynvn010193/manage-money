@@ -20,7 +20,11 @@ const fields = [['total_expense', 'Tổng chi'], ...summaryFields] as const;
 const signed = (amount: number | null) =>
   amount !== null && amount > 0 ? '+' + vnd(amount) : vnd(amount);
 
-export function PeriodReports({ period, pending }: { period: string; pending: boolean }) {
+export function PeriodReports({ period, pending, savingsToken }: {
+  period: string;
+  pending: boolean;
+  savingsToken?: string;
+}) {
   const modal = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -48,7 +52,7 @@ export function PeriodReports({ period, pending }: { period: string; pending: bo
     setLoading(true);
     setError('');
     try {
-      const result = await readReports(id);
+      const result = await readReports(id, savingsToken);
       if (!result.data) {
         setError(result.error ?? 'Không đọc được bảng thống kê.');
         return;
@@ -388,7 +392,7 @@ export function PeriodReports({ period, pending }: { period: string; pending: bo
                         ['Dự tính còn lại', detail.plans.remaining],
                         ['Vượt dự tính', detail.plans.over],
                       ] as const
-                    ).map(([label, value]) => (
+                    ).filter(([label, value]) => label !== 'Tiết kiệm' || value !== null).map(([label, value]) => (
                       <div key={label}>
                         <dt>{label}</dt>
                         <dd>

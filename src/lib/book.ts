@@ -93,6 +93,10 @@ export type Book = {
   plans: Plan[];
   latestReconciliation: Measurement | null;
 };
+export type BookPage = Book & {
+  totals: ReturnType<typeof summarize>;
+  planView: ReturnType<typeof summarizePlans>;
+};
 export type Change =
   | {
       op: 'account';

@@ -62,7 +62,7 @@ export type PeriodDetail = {
   expected: number | null;
   liquidStart: number;
   liquidEnd: number;
-  savings: number;
+  savings: number | null;
   payable: number;
   receivable: number;
   plans: { planned: number; paid: number; remaining: number; over: number };

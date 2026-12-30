@@ -20,6 +20,18 @@ export type Period = {
 
 import { loadBook } from './book-store';
 
+export async function readPeriodBook(id: string) {
+  if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) return null;
+  const collection = await ledger<Period>();
+  return readSnapshot(async (session) => {
+    const period = await collection.findOne<WithId<Period>>(
+      { _id: new ObjectId(id), type: 'period', status: { $in: ['open', 'closed'] } },
+      { session },
+    );
+    return period && loadBook(period, session);
+  });
+}
+
 export async function readLedger(label?: string) {
   const collection = await ledger<Period>();
   return readSnapshot(async (session) => {

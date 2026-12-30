@@ -11,6 +11,7 @@ import { Button } from './ui/button';
 
 type Props = {
   period: string;
+  savingsToken?: string;
   start: string;
   end: string;
   latest: Measurement | null;
@@ -67,6 +68,7 @@ function ReconcileNumbers({ book, rows }: { book: number | null; rows: Reconcile
 
 export function Reconciliation({
   period,
+  savingsToken,
   start,
   end,
   latest,
@@ -87,7 +89,7 @@ export function Reconciliation({
     setLoading(true);
     setError('');
     try {
-      const result = await readReconciliation(period, date);
+      const result = await readReconciliation(period, date, savingsToken);
       if (!result.data) {
         setError(result.error);
         return;

@@ -2,9 +2,9 @@
 
 import { Fragment, useRef, useState, useLayoutEffect } from 'react';
 import { Check, Plus, Search, Trash2, Undo2, X, ArrowRightLeft, Pencil } from 'lucide-react';
-import { writeBook } from '@/app/actions';
+import { unlockSavings, writeBook } from '@/app/actions';
 import {
-  type Book,
+  type BookPage,
   type Change,
   type Row,
   type Line,
@@ -28,7 +28,7 @@ import { Reconciliation } from './reconciliation';
 import { PeriodReports } from './period-reports';
 
 type Props = {
-  initial: Book;
+  initial: BookPage;
   period: string;
   month: string;
   today: string;
@@ -59,15 +59,12 @@ type Edit = { line: Line; revision: number };
 export function CashBook({ initial, period, month, today, start, end, filter }: Props) {
   const [book, setBook] = useState(initial);
   const [serverBook, setServerBook] = useState(initial);
-  if (serverBook !== initial) {
-    setServerBook(initial);
-    setBook(initial);
-  }
   const { accounts, entries, opening } = book;
   const active = accounts.filter((a) => !a.archived);
   const current = end ?? today;
   const [draft, setDraft] = useState(() => blank(current, active[0]?.id ?? ''));
-  const [after, setAfter] = useState('');
+  // Keep the row in place while the user edits its date.
+  const [draftDay, setDraftDay] = useState(current);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [search, setSearch] = useState('');
   const [account, setAccount] = useState('');
@@ -83,8 +80,15 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   const [mobileRow, setMobileRow] = useState<Row | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [finance, setFinance] = useState<FinanceView | null>(null);
+  const [savingsToken, setSavingsToken] = useState<string>();
+  if (serverBook !== initial) {
+    setServerBook(initial);
+    setBook(initial);
+    setSavingsToken(undefined);
+    if (finance?.screen.startsWith('saving')) setFinance(null);
+  }
 
-  const { income, expense } = summarize(entries);
+  const { income, expense } = book.totals;
   const liquid = opening === null ? null : opening + income - expense;
   const measurement = book.latestReconciliation;
   const reconciled = measurement?.stale ? null : measurement;
@@ -114,6 +118,13 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
         .includes(search.toLowerCase().trim()),
   );
   const days = Map.groupBy(filtered, (row) => row.date);
+  const hasAccounts = active.length > 0;
+  const sheetDates = [...days.keys()];
+  if (hasAccounts && !days.has(draftDay)) {
+    sheetDates.push(draftDay);
+    sheetDates.sort((a, b) => b.localeCompare(a));
+  }
+  const showDailyExpense = type !== 'income' && type !== 'transfer' && type !== 'debt';
   const groups = (kind: string) => [
     ...new Set(
       entries
@@ -125,7 +136,6 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
     ),
   ];
   const numbers = new Map(filtered.map((row, i) => [row.id, i + 1]));
-  const hasAfter = numbers.has(after);
   function flexibleDate(line: Line) {
     const account = accounts.find((item) => item.id === line.account);
     const destination =
@@ -160,7 +170,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
     const key = retry.current.get(fingerprint) ?? crypto.randomUUID();
     retry.current.set(fingerprint, key);
     try {
-      const result = await writeBook({ period, key, change });
+      const result = await writeBook({ period, key, change }, savingsToken);
       if (!result.book) {
         setError(result.error);
         const field = 'field' in result ? result.field : undefined;
@@ -218,12 +228,10 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
     const field = column === 'destination' && line.kind !== 'transfer' ? 'group' : column;
     const goNext = () => {
       const keepDraft = !!(draft.title || draft.amount || draft.note || draft.group);
-      if (!next && row && active.length) {
-        setAfter(row.id);
-        if (!keepDraft) {
-          const account = active.find((a) => a.id === line.account) ?? active[0];
-          setDraft(blank(line.date, account.id, line.kind, line.destination));
-        }
+      if (!next && row && hasAccounts && !keepDraft) {
+        const account = active.find((a) => a.id === line.account) ?? active[0];
+        setDraft(blank(line.date, account.id, line.kind, line.destination));
+        setDraftDay(line.date);
       }
       const nextKind = next?.kind ?? (keepDraft ? draft.kind : line.kind);
       const col =
@@ -265,8 +273,8 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
       });
       if (advance) goNext();
     } else {
-      setAfter(result.savedId ?? '');
       setDraft(blank(line.date, line.account, line.kind, line.destination));
+      setDraftDay(line.date);
       if (advance) target(NEW, field);
     }
     if (dialog.current?.open) {
@@ -300,6 +308,27 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
     setInvalid(undefined);
     setFinance(view);
   }
+  async function openSavings(pin: string) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError('');
+    try {
+      const result = await unlockSavings(period, pin);
+      if (!result.data) {
+        setError(result.error);
+        return;
+      }
+      setSavingsToken(result.data.token);
+      setBook(result.data.book);
+      openFinance({ screen: 'savings' });
+    } catch {
+      setError('Chưa mở khóa được Tiết kiệm. Hãy thử lại.');
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
   function openDebtRow(row: Row) {
     if (row.debt) openFinance({ screen: 'debt-move', debtId: row.debt, row });
   }
@@ -320,7 +349,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   function lineRow(row: Row | null) {
     if (row && isDebtKind(row.kind)) {
       return (
-        <TableRow data-row={row.id} className="finance-journal-row">
+        <TableRow key={row.id} data-row={row.id} className="finance-journal-row">
           <TableCell className="row-mark">{numbers.get(row.id)}</TableCell>
           <TableCell>{dateLabel(row.date)}</TableCell>
           <TableCell title={row.title}>{row.title}</TableCell>
@@ -365,7 +394,6 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   const statusMessage = error ? <p role="alert">{error}</p> : <p role="status">{status}</p>;
   const live = accounts.filter((a) => a.kind !== 'savings');
   const visibleAccounts = accounts.filter((a) => !a.archived || a.balance !== 0);
-  const hasAccounts = active.length > 0;
   function spentHead(date: string) {
     const title = hasFilter ? 'Chi đã lọc' : date > today ? 'Chi đã ghi ngày' : 'Đã chi ngày';
     return title + ' ' + dateLabel(date) + (date > today ? ' · Tương lai' : '');
@@ -395,6 +423,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
       <div className="wallets">
         <Accounts
           accounts={accounts}
+          savingsToken={savingsToken}
           pending={pending}
           save={async (m) => {
             const result = await save(m);
@@ -430,6 +459,8 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
           today={today}
           view={finance}
           open={openFinance}
+          savingsUnlocked={!!savingsToken}
+          unlock={openSavings}
           pending={pending}
           error={error}
           cancel={cancel}
@@ -453,7 +484,9 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
       </div>
       <div className="report-shortcuts" aria-label="Đối soát và thống kê">
         <Reconciliation
+          key={period + ':' + !!savingsToken}
           period={period}
+          savingsToken={savingsToken}
           start={start}
           end={current}
           latest={measurement}
@@ -462,7 +495,12 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
           clearError={() => setError('')}
           save={async (change) => !!(await save(change))}
         />
-        <PeriodReports key={period} period={period} pending={pending} />
+        <PeriodReports
+          key={period + ':' + !!savingsToken}
+          period={period}
+          pending={pending}
+          savingsToken={savingsToken}
+        />
       </div>
       <section className="ledger sheet">
         <div className="sheet-tools">
@@ -504,11 +542,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
             <Button
               onClick={() => {
                 if (window.matchMedia('(max-width: 740px)').matches) openPhone(null);
-                else {
-                  setAfter('');
-                  target(NEW, 'title');
-                  if (grid.current) grid.current.scrollTop = 0;
-                }
+                else target(NEW, 'title');
               }}
             >
               <Plus />
@@ -544,31 +578,29 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
               </TableRow>
             </TableHeader>
             <TableBody>
-              {hasAccounts && !hasAfter && lineRow(null)}
-              {[...days].map(([date, rows]) => (
-                <Fragment key={date}>
-                  {type !== 'income' && type !== 'transfer' && type !== 'debt' && (
-                    <TableRow className="subtotal">
-                      <TableCell colSpan={3}>{spentHead(date)}</TableCell>
-                      <TableCell className="text-right">{vnd(summarize(rows).expense)}</TableCell>
-                      <TableCell colSpan={5} />
-                    </TableRow>
-                  )}
-                  {rows.map((row) => (
-                    <Fragment key={row.id}>
-                      {lineRow(row)}
-                      {hasAccounts && row.id === after && lineRow(null)}
-                    </Fragment>
-                  ))}
-                </Fragment>
-              ))}
+              {sheetDates.map((date) => {
+                const rows = days.get(date) ?? [];
+                return (
+                  <Fragment key={date}>
+                    {showDailyExpense && (
+                      <TableRow className="subtotal">
+                        <TableCell colSpan={3}>{spentHead(date)}</TableCell>
+                        <TableCell className="text-right">{vnd(summarize(rows).expense)}</TableCell>
+                        <TableCell colSpan={5} />
+                      </TableRow>
+                    )}
+                    {rows.map(lineRow)}
+                    {hasAccounts && date === draftDay && lineRow(null)}
+                  </Fragment>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
         <div className="phone-only">
           {[...days].map(([date, rows]) => (
             <Fragment key={date}>
-              {type !== 'income' && type !== 'transfer' && type !== 'debt' && (
+              {showDailyExpense && (
                 <div className="subtotal flex justify-between p-3">
                   <span>{spentHead(date)}</span>
                   <strong>{vnd(summarize(rows).expense)}</strong>
