@@ -159,6 +159,42 @@ test(
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
     await page.setViewportSize({ width: 360, height: 710 });
+    const phoneNav = page.getByRole('navigation', { name: 'Điều hướng sổ thu chi' });
+    const phoneShortcuts = page.locator('.mobile-book-shortcuts');
+    for (const [label, dialogName] of [
+      ['Tài khoản', 'Quản lý tài khoản'],
+      ['Dự tính', /^Dự tính chi/],
+      ['Công nợ', 'Công nợ'],
+      ['Đối soát', 'Đối soát số dư'],
+    ]) {
+      await phoneShortcuts.getByRole('button', { name: label, exact: true }).click();
+      await page.getByRole('dialog', { name: dialogName }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    }
+    await phoneNav.getByRole('button', { name: 'Thống kê', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Thống kê theo kỳ' }).getByRole('button', { name: 'Đóng', exact: true }).click();
+
+    await phoneNav.getByRole('button', { name: 'Thêm', exact: true }).click();
+    const more = page.getByRole('dialog', { name: 'Thêm công cụ' });
+    assert.ok(await more.getByRole('button', { name: 'Xuất Excel' }).isVisible());
+    await more.getByRole('button', { name: 'Chuyển kỳ mới' }).click();
+    await page.getByRole('dialog', { name: /^Mở kỳ tháng/ }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    await more.getByRole('button', { name: 'Tiết kiệm', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Mở khóa Tiết kiệm' }).getByRole('button', { name: 'Đóng', exact: true }).click();
+
+    const journal = page.locator('.mobile-journal');
+    await click('Tìm giao dịch');
+    const search = page.getByRole('textbox', { name: 'Tìm giao dịch' });
+    await search.fill('Ăn sáng 2');
+    assert.equal(await journal.getByRole('button').count(), 1);
+    await search.clear();
+    await click('Lọc giao dịch');
+    await click('Thu');
+    assert.equal(await journal.getByRole('button').count(), 1);
+    await click('Tất cả');
+    await click('Lọc giao dịch');
+    await journal.getByRole('button', { name: /Ăn sáng 2/ }).click();
+    assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Ăn sáng 2');
+    await page.getByRole('dialog', { name: 'Giao dịch' }).getByRole('button', { name: 'Đóng', exact: true }).click();
     await click('Thêm giao dịch');
     await cell('title', 'dialog[open]').fill('Cà phê');
     await cell('amount', 'dialog[open]').fill('20000');
@@ -171,6 +207,20 @@ test(
       () => document.querySelector('dialog[open] [data-field=title]')?.value === '',
     );
     assert.equal(await count(), 5);
+    await page.getByRole('dialog', { name: 'Giao dịch' }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    await c.insertOne({
+      type: 'period', status: 'closed', month_label: '2000-01',
+      starts_on: '2000-01-01', ends_on: '2000-01-31',
+    });
+    await page.reload();
+    const monthPicker = page.locator('.period-picker summary');
+    const activeMonth = (await monthPicker.innerText()).trim();
+    await monthPicker.click();
+    await page.getByRole('link', { name: '01/2000', exact: true }).click();
+    await page.getByText('Chưa có giao dịch trong kỳ.', { exact: true }).waitFor();
+    await monthPicker.click();
+    await page.getByRole('link', { name: activeMonth + ' · Đang mở', exact: true }).click();
+    await journal.getByRole('button', { name: /Cà phê/ }).waitFor();
 
     // An edit across two days still leaves the running total and focus consistent.
     const previousDay = new Date(date.split('/').reverse().join('-') + 'T00:00:00Z');
@@ -233,6 +283,22 @@ test(
     await page.getByRole('button', { name: 'Đóng', exact: true }).click();
     assert.equal(await page.locator('.spent dd').innerText(), '1.234.657.890 đ');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+    const mobileAmount = journal.getByRole('button', { name: /Mua đồ gia dụng/ }).locator('b');
+    assert.match(await mobileAmount.innerText(), /1\.234\.567\.890 đ/);
+    const mobileTotal = page.locator('.mobile-book-balance dd').filter({ hasText: '1.234.657.890 đ' });
+    assert.ok(await mobileTotal.evaluate((amount) => {
+      const range = document.createRange();
+      range.selectNodeContents(amount);
+      return range.getClientRects().length === 1;
+    }));
+    assert.ok(await mobileAmount.evaluate((amount) => {
+      const range = document.createRange();
+      range.selectNodeContents(amount);
+      const row = amount.closest('button').getBoundingClientRect();
+      return Array.from(range.getClientRects()).every((rect) => (
+        rect.left >= row.left && rect.right <= row.right + 1
+      ));
+    }));
 
     const planDialog = page.locator('.plan-dialog[open]');
     const planAmount = planDialog.getByLabel('Số tiền dự tính (đ)');
@@ -295,6 +361,7 @@ test(
     await planDialog.getByText('Kỳ này chưa có khoản dự tính.', { exact: true }).waitFor();
     await planDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
+    await page.setViewportSize({ width: 1440, height: 820 });
     const lockedSavings = page.getByRole('button', { name: 'Tiết kiệm Đang khóa' });
     const unlockDialog = page.getByRole('dialog', { name: 'Mở khóa Tiết kiệm' });
     const code = unlockDialog.getByLabel('Mã mở khóa');

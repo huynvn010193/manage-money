@@ -1,7 +1,7 @@
 'use client';
 
-import { Fragment, useId, useRef, useState, useLayoutEffect } from 'react';
-import { Check, ChevronDown, Plus, Search, Trash2, Undo2, X, ArrowRightLeft, Pencil } from 'lucide-react';
+import { Fragment, useId, useRef, useState, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Check, ChevronDown, ListFilter, LockKeyhole, Plus, Search, Trash2, Undo2, X, Pencil } from 'lucide-react';
 import { unlockSavings, writeBook } from '@/app/actions';
 import {
   type BookPage,
@@ -26,6 +26,7 @@ import { Finance, type FinanceView } from './finance';
 import { PlannedExpenses } from './planned-expenses';
 import { Reconciliation } from './reconciliation';
 import { PeriodReports } from './period-reports';
+import { MobileJournal, MobileNavigation, MobileOverview } from './mobile-cash-book';
 
 type Props = {
   initial: BookPage;
@@ -35,7 +36,17 @@ type Props = {
   start: string;
   end?: string;
   filter: '' | 'income' | 'expense';
+  mobileActions?: ReactNode;
 };
+const mobileQuery = '(max-width: 740px)';
+function subscribeMobile(onChange: () => void) {
+  const query = window.matchMedia(mobileQuery);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+const isMobileViewport = () => window.matchMedia(mobileQuery).matches;
+const isServerMobileViewport = () => false;
+
 const money = (n: number) => n.toLocaleString('vi-VN');
 function editable(row: Row): Line {
   const { title, date, kind, account, destination, group, note, savings } = row;
@@ -56,7 +67,7 @@ const NEW = 'new';
 type Focus = { id: string; field: Field };
 type Edit = { line: Line; revision: number };
 
-export function CashBook({ initial, period, month, today, start, end, filter }: Props) {
+export function CashBook({ initial, period, month, today, start, end, filter, mobileActions }: Props) {
   const [book, setBook] = useState(initial);
   const [serverBook, setServerBook] = useState(initial);
   const { accounts, entries, opening } = book;
@@ -69,6 +80,10 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   const [search, setSearch] = useState('');
   const [account, setAccount] = useState('');
   const [type, setType] = useState<string>(filter);
+  const isPhone = useSyncExternalStore(subscribeMobile, isMobileViewport, isServerMobileViewport);
+  const [mobileControls, setMobileControls] = useState<'search' | 'filter' | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const controlsId = useId();
   const [error, setError] = useState('');
   const [invalid, setInvalid] = useState<Field>();
   const [status, setStatus] = useState('');
@@ -77,6 +92,11 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   const [focus, setFocus] = useState<Focus | null>(null);
   const retry = useRef(new Map<string, string>());
   const dialog = useRef<HTMLDialogElement>(null);
+  const moreDialog = useRef<HTMLDialogElement>(null);
+  const accountsDialog = useRef<() => void>(null);
+  const plansDialog = useRef<() => void>(null);
+  const reconciliationDialog = useRef<() => void>(null);
+  const reportsDialog = useRef<() => void>(null);
   const [mobileRow, setMobileRow] = useState<Row | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const toolsId = useId();
@@ -160,6 +180,9 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (el instanceof HTMLInputElement && el.type !== 'date') el.select();
   }, [focus]);
+  useLayoutEffect(() => {
+    if (isPhone && mobileControls === 'search') searchInput.current?.focus();
+  }, [isPhone, mobileControls]);
 
   async function save(change: Change, onError?: (field?: Field) => void) {
     if (busy.current) return false;
@@ -395,6 +418,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   const hasFilter = !!(type || account || search);
   const statusMessage = error ? <p role="alert">{error}</p> : <p role="status">{status}</p>;
   const live = accounts.filter((a) => a.kind !== 'savings');
+  const currentBalance = live.length ? live.reduce((sum, wallet) => sum + wallet.balance, 0) : null;
   const visibleAccounts = accounts.filter((a) => !a.archived || a.balance !== 0);
   function spentHead(date: string) {
     const title = hasFilter ? 'Chi đã lọc' : date > today ? 'Chi đã ghi ngày' : 'Đã chi ngày';
@@ -402,7 +426,18 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
   }
   return (
     <>
-      <dl className="totals">
+      <MobileOverview
+        balance={end ? liquid : currentBalance}
+        closed={!!end}
+        income={income}
+        expense={expense}
+        pending={pending}
+        onAccounts={() => accountsDialog.current?.()}
+        onPlans={() => plansDialog.current?.()}
+        onDebts={() => openFinance({ screen: 'debts' })}
+        onReconcile={() => reconciliationDialog.current?.()}
+      />
+      <dl className="totals desktop-only">
         {summary.map(([title, n], i) => (
           <div key={title} className={i === 2 ? 'spent' : ''}>
             <dt>{title}</dt>
@@ -424,6 +459,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
       </dl>
       <div className="wallets">
         <Accounts
+          openRef={accountsDialog}
           accounts={accounts}
           savingsToken={savingsToken}
           pending={pending}
@@ -446,14 +482,14 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
             {a.archived ? ' (ngừng)' : ''} <b>{vnd(a.balance)}</b>
           </span>
         ))}
-        {live.length > 0 && (
+        {currentBalance !== null && (
           <span>
-            Tổng lưu động <b>{vnd(live.reduce((s, a) => s + a.balance, 0))}</b>
+            Tổng lưu động <b>{vnd(currentBalance)}</b>
           </span>
         )}
       </div>
-      <div className="mb-4 border border-border bg-white">
-        <h2>
+      <div className="cash-book-tools mb-4 border border-border bg-white">
+        <h2 className="desktop-only">
           <Button
             type="button"
             variant="ghost"
@@ -471,14 +507,14 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
         </h2>
         <div
           id={toolsId}
-          inert={!toolsOpen}
+          inert={!toolsOpen && !isPhone && finance === null}
           className={
-            'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ' +
+            'cash-book-tools-panel grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ' +
             (toolsOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')
           }
         >
-          <div className="min-h-0 overflow-hidden">
-            <div className="px-3 pt-3">
+          <div className="cash-book-tools-clip min-h-0 overflow-hidden">
+            <div className="cash-book-tools-content px-3 pt-3">
               <div className="finance-overview" aria-label="Tiết kiệm, công nợ và dự tính chi">
                 <Finance
                   book={book}
@@ -502,6 +538,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
                   }}
                 />
                 <PlannedExpenses
+                  openRef={plansDialog}
                   book={book}
                   month={month}
                   liquid={liquid}
@@ -513,6 +550,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
               </div>
               <div className="report-shortcuts" aria-label="Đối soát và thống kê">
                 <Reconciliation
+                  openRef={reconciliationDialog}
                   key={period + ':' + !!savingsToken}
                   period={period}
                   savingsToken={savingsToken}
@@ -525,6 +563,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
                   save={async (change) => !!(await save(change))}
                 />
                 <PeriodReports
+                  openRef={reportsDialog}
                   key={period + ':' + !!savingsToken}
                   period={period}
                   pending={pending}
@@ -536,7 +575,36 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
         </div>
       </div>
       <section className="ledger sheet">
-        <div className="sheet-tools">
+        <div className="phone-only mobile-journal-heading">
+          <h2>Giao dịch</h2>
+          <div className="flex items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              className="size-11"
+              aria-label="Tìm giao dịch"
+              aria-controls={controlsId}
+              aria-expanded={mobileControls === 'search'}
+              data-active={!!search || mobileControls === 'search'}
+              onClick={() => setMobileControls(mobileControls === 'search' ? null : 'search')}
+            >
+              <Search className="size-[20px]" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="size-11"
+              aria-label="Lọc giao dịch"
+              aria-controls={controlsId}
+              aria-expanded={mobileControls === 'filter'}
+              data-active={!!(type || account) || mobileControls === 'filter'}
+              onClick={() => setMobileControls(mobileControls === 'filter' ? null : 'filter')}
+            >
+              <ListFilter className="size-[20px]" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+        <div id={controlsId} className="sheet-tools" data-mobile-controls={mobileControls ?? 'closed'}>
           <div className="tabs">
             {[
               ['', 'Tất cả'],
@@ -553,6 +621,7 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
           <label className="find">
             <Search size={16} />
             <input
+              ref={searchInput}
               aria-label="Tìm giao dịch"
               placeholder="Tìm giao dịch"
               value={search}
@@ -572,19 +641,13 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
             ))}
           </select>
           {hasAccounts && (
-            <Button
-              onClick={() => {
-                if (window.matchMedia('(max-width: 740px)').matches) openPhone(null);
-                else target(NEW, 'title');
-              }}
-            >
+            <Button className="desktop-only" onClick={() => target(NEW, 'title')}>
               <Plus />
-              <span className="desktop-only">Thêm dòng</span>
-              <span className="phone-only">Thêm giao dịch</span>
+              Thêm dòng
             </Button>
           )}
         </div>
-        <div className="sheet-info">
+        <div className="sheet-info" data-mobile-visible={!!(hasFilter || error || status)}>
           <span>
             {filtered.length} giao dịch{hasFilter && ' · Chi đã lọc: ' + vnd(visibleExpense)}
           </span>
@@ -630,45 +693,13 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
             </TableBody>
           </Table>
         </div>
-        <div className="phone-only">
-          {[...days].map(([date, rows]) => (
-            <Fragment key={date}>
-              {showDailyExpense && (
-                <div className="subtotal flex justify-between p-3">
-                  <span>{spentHead(date)}</span>
-                  <strong>{vnd(summarize(rows).expense)}</strong>
-                </div>
-              )}
-              {rows.map((r) => (
-                <button key={r.id} className="phone-line" onClick={() => openPhone(r)}>
-                  <span>
-                    {r.title}
-                    <small>
-                      {dateLabel(date)} · {transactionLabels[r.kind]} · {names.get(r.account)}
-                      {r.plan ? ' · Dự tính: ' + planNames.get(r.plan) : ''}
-                    </small>
-                  </span>
-                  <b>
-                    {r.kind === 'transfer' ? (
-                      <ArrowRightLeft size={15} />
-                    ) : r.kind === 'expense' ||
-                      r.kind === 'lend' ||
-                      r.kind === 'repay_principal' ? (
-                      '−'
-                    ) : (
-                      '+'
-                    )}
-                    {vnd(r.amount)}
-                  </b>
-                </button>
-              ))}
-            </Fragment>
-          ))}
-        </div>
+        <MobileJournal days={days} today={today} names={names} planNames={planNames}
+          showDailyExpense={showDailyExpense} pending={pending} onEdit={openPhone} />
         {!hasAccounts && (
           <div className="empty">
             <h2>Thêm tài khoản để nhập thu chi</h2>
-            <p>Bấm “Tạo tài khoản” phía trên và nhập số dư ban đầu, ví dụ 0 đ cho tiền mặt.</p>
+            <p className="desktop-only">Bấm “Tạo tài khoản” phía trên và nhập số dư ban đầu, ví dụ 0 đ cho tiền mặt.</p>
+            <Button className="phone-only" onClick={() => accountsDialog.current?.()}>Tạo tài khoản</Button>
           </div>
         )}
         {!filtered.length && hasAccounts && (
@@ -680,6 +711,43 @@ export function CashBook({ initial, period, month, today, start, end, filter }: 
           Tab chuyển ô · Enter lưu và xuống cùng cột · Esc hủy sửa
         </p>
       </section>
+      <MobileNavigation
+        pending={pending}
+        onAccounts={() => accountsDialog.current?.()}
+        onReports={() => reportsDialog.current?.()}
+        onAdd={() => hasAccounts ? openPhone(null) : accountsDialog.current?.()}
+        onMore={() => moreDialog.current?.showModal()}
+      />
+      <dialog ref={moreDialog} className="book-dialog mobile-book-more" aria-label="Thêm công cụ">
+        <div className="mb-4 flex items-center justify-between">
+          <h2>Công cụ tài chính</h2>
+          <Button type="button" variant="ghost" size="icon" aria-label="Đóng" onClick={() => moreDialog.current?.close()}>
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="mobile-book-more-actions">
+          <Button type="button" variant="outline" disabled={pending} onClick={() => {
+            moreDialog.current?.close();
+            openFinance({ screen: savingsToken ? 'savings' : 'saving-unlock' });
+          }}>
+            <LockKeyhole aria-hidden="true" /> Tiết kiệm
+          </Button>
+          {mobileActions}
+        </div>
+        <dl className="plan-numbers mt-4">
+          {[summary[0], summary[3], summary[4], summary[5]].map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                {label === summary[0][0] ? (
+                  <Opening value={opening} pending={pending} save={async (change) => !!(await save(change))} />
+                ) : vnd(value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {error && <p role="alert">{error}</p>}
+      </dialog>
       <dialog
         ref={dialog}
         className="book-dialog"

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useRef, useState } from 'react';
+import { useActionState, useId, useRef, useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { beginPeriod, readReports } from '@/app/actions';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,8 @@ import { dateLabel, nextMonth, vnd } from '@/lib/period';
 import type { PeriodDetail } from '@/lib/report';
 
 export function PeriodForm({ month, previous = '' }: { month: string; previous?: string }) {
+  const titleId = useId();
+  const openingHelpId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, action, pending] = useActionState(beginPeriod, '');
   const [numbers, setNumbers] = useState<PeriodDetail | null>(null);
@@ -44,10 +46,10 @@ export function PeriodForm({ month, previous = '' }: { month: string; previous?:
       >
         {label} <ArrowRight />
       </Button>
-      <dialog ref={dialog} aria-labelledby="period-title">
+      <dialog ref={dialog} aria-labelledby={titleId}>
         <form action={action} className="grid gap-5">
           <div className="flex items-center justify-between">
-            <h2 id="period-title" className="text-xl font-semibold">
+            <h2 id={titleId} className="text-xl font-semibold">
               Mở kỳ tháng {num}/{year}
             </h2>
             <Button
@@ -100,9 +102,9 @@ export function PeriodForm({ month, previous = '' }: { month: string; previous?:
               name="opening"
               inputMode="numeric"
               placeholder="Ví dụ 1.500.000"
-              aria-describedby="opening-help"
+              aria-describedby={openingHelpId}
             />
-            <span className="text-sm font-normal text-muted-foreground" id="opening-help">
+            <span className="text-sm font-normal text-muted-foreground" id={openingHelpId}>
               Có thể để trống nếu bạn chưa có số dư đầu kỳ.
             </span>
           </label>

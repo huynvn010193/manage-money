@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ChartColumn, ChevronDown, X } from 'lucide-react';
@@ -21,7 +21,8 @@ const fields = [['total_expense', 'Tổng chi'], ...summaryFields] as const;
 const signed = (amount: number | null) =>
   amount !== null && amount > 0 ? '+' + vnd(amount) : vnd(amount);
 
-export function PeriodReports({ period, pending, savingsToken }: {
+export function PeriodReports({ openRef, period, pending, savingsToken }: {
+  openRef?: Ref<() => void>;
   period: string;
   pending: boolean;
   savingsToken?: string;
@@ -154,6 +155,14 @@ export function PeriodReports({ period, pending, savingsToken }: {
 
   const active = reports?.rows.find((row) => row.id === selected);
   const detail = reports?.selected;
+  function open() {
+    setPreview(null);
+    setNotice('');
+    modal.current?.showModal();
+    void load(period);
+  }
+  useImperativeHandle(openRef, () => open);
+
   return (
     <>
       <button
@@ -161,12 +170,7 @@ export function PeriodReports({ period, pending, savingsToken }: {
         aria-haspopup="dialog"
         type="button"
         disabled={pending}
-        onClick={() => {
-          setPreview(null);
-          setNotice('');
-          modal.current?.showModal();
-          void load(period);
-        }}
+        onClick={open}
       >
         <ChartColumn size={21} aria-hidden="true" />
         <span>

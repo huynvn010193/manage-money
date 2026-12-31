@@ -20,9 +20,15 @@ export default async function Home({
   const filter = loai === 'income' || loai === 'expense' ? loai : '';
   const result = await readLedger(ky).catch(() => undefined);
   const month = result?.selected.month_label ?? vietnamDate().slice(0, 7);
+  const periodActions = result && (
+    <>
+      <ExportExcelButton key={month} period={result.selected._id.toHexString()} month={month} />
+      {result.isOpen && <PeriodForm month={month} previous={result.selected._id.toHexString()} />}
+    </>
+  );
   return (
     <>
-      <header>
+      <header className={result ? 'desktop-only' : undefined}>
         <div className="wrap flex items-center justify-between">
           <div className="flex items-center gap-3">
             <BookOpen size={28} strokeWidth={1.9} />
@@ -34,16 +40,16 @@ export default async function Home({
           </span>
         </div>
       </header>
-      <main className="wrap">
+      <main id="so-thu-chi" className={result ? 'wrap mobile-book-page' : 'wrap'}>
         <div className="toolbar flex flex-wrap items-center justify-between gap-3">
           <h1>Sổ thu chi</h1>
           <div className="flex flex-wrap items-center gap-3">
-            <details key={month} className="relative">
+            <details key={month} className="period-picker relative">
               <summary className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-white px-3 py-2">
                 <CalendarDays size={17} />
-                Tháng {month.split('-').reverse().join('/')}
+                <span><span className={result ? 'desktop-only' : undefined}>Tháng </span>{month.split('-').reverse().join('/')}</span>
               </summary>
-              <div className="absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-white p-1 shadow-sm">
+              <div className="period-options absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-white p-1 shadow-sm">
                 {result ? (
                   result.periods.map((period) => (
                     <Link
@@ -60,16 +66,7 @@ export default async function Home({
                 )}
               </div>
             </details>
-            {result && (
-              <ExportExcelButton
-                key={month}
-                period={result.selected._id.toHexString()}
-                month={month}
-              />
-            )}
-            {result?.isOpen && (
-              <PeriodForm month={month} previous={result.selected._id.toHexString()} />
-            )}
+            {periodActions && <div className="desktop-only flex items-center gap-3">{periodActions}</div>}
           </div>
         </div>
         {result === undefined ? (
@@ -93,6 +90,7 @@ export default async function Home({
                 start={result.selected.starts_on}
                 end={result.selected.ends_on}
                 filter={filter}
+                mobileActions={periodActions}
               />
             ) : (
               <section className="ledger empty">

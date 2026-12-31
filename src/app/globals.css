@@ -224,22 +224,6 @@ dd {
     padding-inline: 9px;
     font-size: 13px;
   }
-  .totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-bottom: 12px;
-  }
-  .totals div {
-    padding: 8px;
-  }
-  .totals div:nth-child(odd) {
-    border-left: 0;
-  }
-  .totals div:nth-child(even) {
-    border-left: 1px solid var(--color-border);
-  }
-  .totals div:nth-child(4) {
-    border-bottom: 1px solid var(--color-border);
-  }
   .ledger th,
   .ledger td {
     padding: 10px 7px;
@@ -268,8 +252,7 @@ dd {
 .tabs,
 .find,
 .opening,
-.controls button,
-.phone-line b {
+.controls button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -535,37 +518,12 @@ dialog.book-dialog {
   .sheet-tools .tabs {
     justify-content: space-between;
   }
-  .sheet-tools .tabs button {
-    padding: 8px 10px;
-  }
-  .find,
-  .sheet-tools select {
-    width: calc(50% - 4px);
-    flex: auto;
-    font-size: 13px;
-    max-width: unset;
-  }
-  .sheet-tools > button {
-    width: 100%;
-    height: 43px;
-  }
   .sheet-info {
     padding: 8px 12px;
     gap: 6px;
   }
-  .wallets {
-    gap: 7px 12px;
-    margin-bottom: 12px;
-  }
-  .wallets span {
-    font-size: 12px;
-  }
   .phone-line {
-    padding: 12px 10px;
-    display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
     width: 100%;
     text-align: left;
     border-bottom: 1px solid var(--color-border);
@@ -581,9 +539,7 @@ dialog.book-dialog {
     overflow-wrap: anywhere;
   }
   .phone-line b {
-    max-width: 55%;
     overflow-wrap: anywhere;
-    gap: 1px;
     font-weight: 600;
   }
   .phone-submit {
@@ -1198,5 +1154,241 @@ dialog.statistics-dialog {
     justify-content: space-between;
     align-items: baseline;
     gap: 8px;
+  }
+}
+
+@media (max-width: 740px) {
+  body:has(.mobile-book-page) {
+    background: #fafafa;
+  }
+  .mobile-book-page {
+    width: calc(100% - 32px);
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .mobile-book-page .toolbar {
+    flex-wrap: nowrap;
+    margin: 12px 0 16px;
+  }
+  .mobile-book-page .toolbar > div {
+    width: auto;
+  }
+  .mobile-book-page .period-picker > summary {
+    min-height: 44px;
+    padding-inline: 4px;
+    border-color: transparent;
+    background: transparent;
+    font-size: 15px;
+  }
+  .mobile-book-page .period-options {
+    right: 0;
+    width: max-content;
+    min-width: 160px;
+  }
+  .mobile-book-page .period-options a {
+    min-height: 44px;
+  }
+  .mobile-book-balance {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    padding: 18px;
+    border-radius: 20px;
+    background: var(--color-primary);
+    color: var(--color-primary-foreground);
+  }
+  .mobile-book-balance dt {
+    color: color-mix(in srgb, white 82%, var(--color-primary));
+    font-size: 14px;
+  }
+  .mobile-book-balance dd {
+    font-size: clamp(16px, 4.3vw, 20px);
+    line-height: 1.25;
+    letter-spacing: 0;
+  }
+  .mobile-book-primary-balance {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 6px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #ffffff4d;
+  }
+  .mobile-book-primary-balance dd {
+    font-size: clamp(26px, 8vw, 36px);
+    font-weight: 700;
+  }
+  .mobile-book-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .mobile-book-shortcut {
+    display: flex;
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: 8px;
+    color: var(--color-muted-foreground);
+    font-size: 12px;
+    font-weight: 550;
+    text-align: center;
+  }
+  .mobile-book-shortcut svg {
+    color: var(--color-foreground);
+  }
+  .mobile-book-shortcuts .mobile-book-shortcut {
+    min-height: 60px;
+    font-size: 13px;
+  }
+  .mobile-book-shortcut[aria-current],
+  .mobile-book-shortcut[aria-current] svg {
+    color: var(--color-primary);
+  }
+  .mobile-book-shortcut:active,
+  .phone-line:active {
+    background: var(--color-muted);
+  }
+  .mobile-book-nav {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 56px repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-border);
+    background: #fafafa;
+  }
+  .mobile-book-add {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    color: var(--color-primary-foreground);
+  }
+  .mobile-book-shortcut:focus-visible,
+  .mobile-book-add:focus-visible,
+  .phone-line:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+  .mobile-book-shortcut:disabled,
+  .mobile-book-add:disabled {
+    opacity: 0.55;
+  }
+  .mobile-book-page .wallets,
+  .mobile-book-page .cash-book-tools,
+  .mobile-book-page .cash-book-tools-panel,
+  .mobile-book-page .cash-book-tools-clip,
+  .mobile-book-page .cash-book-tools-content,
+  .mobile-book-page .cash-book-tools .finance-overview,
+  .mobile-book-page .cash-book-tools .report-shortcuts {
+    display: contents;
+  }
+  .mobile-book-page .wallets > :not(dialog),
+  .mobile-book-page .cash-book-tools .finance-summary {
+    display: none;
+  }
+  .mobile-book-page .sheet {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .mobile-journal-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+  }
+  .mobile-journal-heading h2 {
+    font-size: 19px;
+    font-weight: 650;
+  }
+  .mobile-journal-heading [data-active='true'] {
+    background: var(--color-muted);
+    color: var(--color-primary);
+  }
+  .mobile-book-page .sheet-tools {
+    padding: 0 0 8px;
+  }
+  .sheet-tools[data-mobile-controls='closed'],
+  .sheet-tools[data-mobile-controls='search'] :is(.tabs, select),
+  .sheet-tools[data-mobile-controls='filter'] .find {
+    display: none;
+  }
+  .mobile-book-page .sheet-tools :is(.find, select) {
+    width: 100%;
+    max-width: none;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .mobile-book-page .sheet-tools .tabs button {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+  .mobile-book-page .sheet-info {
+    padding-inline: 0;
+    border-top: 0;
+  }
+  .mobile-book-page .sheet-info[data-mobile-visible='false'] {
+    display: none;
+  }
+  .mobile-journal-day {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 0 4px;
+    font-size: 14px;
+    font-weight: 640;
+  }
+  .mobile-journal-day strong {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .mobile-journal .phone-line {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    gap: 8px;
+    min-height: 68px;
+    padding: 10px 0;
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .mobile-journal-icon {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--color-muted);
+    color: var(--color-muted-foreground);
+  }
+  .mobile-journal .phone-line b {
+    display: block;
+    align-self: start;
+    max-width: min(38vw, 164px);
+    padding-top: 2px;
+    text-align: right;
+  }
+  .mobile-journal .phone-line small {
+    font-size: 13px;
+  }
+  .mobile-book-more-actions {
+    display: grid;
+    gap: 8px;
+  }
+  .mobile-book-more-actions > button,
+  .mobile-book-more-actions > div > button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: flex-start;
   }
 }

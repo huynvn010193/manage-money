@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Wallet, Plus, Pencil, X } from 'lucide-react';
 import { readAccountDeletion } from '@/app/actions';
 import { accountKinds, type Account, type AccountDeletion, type Change } from '@/lib/book';
@@ -9,6 +9,7 @@ import { Button } from './ui/button';
 
 export type Persist = (change: Change) => Promise<boolean>;
 type Props = {
+  openRef?: Ref<() => void>;
   accounts: Account[];
   savingsToken?: string;
   save: Persist;
@@ -19,7 +20,7 @@ type Props = {
   today: string;
 };
 
-export function Accounts({ accounts, savingsToken, save, pending, error, clearError, start, today }: Props) {
+export function Accounts({ openRef, accounts, savingsToken, save, pending, error, clearError, start, today }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement | null>(null);
@@ -71,6 +72,16 @@ export function Accounts({ accounts, savingsToken, save, pending, error, clearEr
     setSelected(a);
     setName(a?.name ?? '');
   }
+
+  function open() {
+    reset(null);
+    clearError();
+    setDeletion(null);
+    setNotice(null);
+    dialog.current?.showModal();
+  }
+  useImperativeHandle(openRef, () => open);
+
   async function update(form: FormData, archive = false) {
     if (
       archive &&
@@ -97,13 +108,7 @@ export function Accounts({ accounts, savingsToken, save, pending, error, clearEr
     <>
       <Button
         variant={accounts.length ? 'outline' : 'default'}
-        onClick={() => {
-          reset(null);
-          clearError();
-          setDeletion(null);
-          setNotice(null);
-          dialog.current?.showModal();
-        }}
+        onClick={open}
         disabled={pending}
       >
         <Wallet />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Scale, X } from 'lucide-react';
 import { readReconciliation } from '@/app/actions';
 import type { Change } from '@/lib/book';
@@ -10,6 +10,7 @@ import { DateInput } from './date-input';
 import { Button } from './ui/button';
 
 type Props = {
+  openRef?: Ref<() => void>;
   period: string;
   savingsToken?: string;
   start: string;
@@ -67,6 +68,7 @@ function ReconcileNumbers({ book, rows }: { book: number | null; rows: Reconcile
 }
 
 export function Reconciliation({
+  openRef,
   period,
   savingsToken,
   start,
@@ -116,6 +118,16 @@ export function Reconciliation({
     actual: previewAmount(raw[row.id]),
   }));
   const current = view?.date === date;
+  function open() {
+    clearError();
+    setDone(false);
+    ref.current?.showModal();
+    const selected = validDate ? date : end;
+    setDate(selected);
+    void load(selected);
+  }
+  useImperativeHandle(openRef, () => open);
+
   return (
     <>
       <button
@@ -123,14 +135,7 @@ export function Reconciliation({
         type="button"
         aria-haspopup="dialog"
         disabled={pending}
-        onClick={() => {
-          clearError();
-          setDone(false);
-          ref.current?.showModal();
-          const selected = validDate ? date : end;
-          setDate(selected);
-          void load(selected);
-        }}
+        onClick={open}
       >
         <Scale size={21} aria-hidden="true" />
         <span>

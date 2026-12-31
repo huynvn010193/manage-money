@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useImperativeHandle, useState, type ChangeEvent, type FormEvent, type ReactNode, type Ref } from 'react';
 import { ArrowLeft, ClipboardList, Ellipsis, Link2, Pencil, Plus, Trash2, Unlink, X } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import type { BookPage, Change, Row } from '@/lib/book';
@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 type View = { screen: 'list' | 'new' } | { screen: 'edit' | 'link'; id: string };
 
 type Props = {
+  openRef?: Ref<() => void>;
   book: BookPage;
   month: string;
   liquid: number | null;
@@ -85,7 +86,7 @@ function PlanForm({
   );
 }
 
-export function PlannedExpenses({ book, month, liquid, pending, error, clearError, save }: Props) {
+export function PlannedExpenses({ openRef, book, month, liquid, pending, error, clearError, save }: Props) {
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   const [view, setView] = useState<View>({ screen: 'list' });
   const { items, totals, unlinked } = book.planView;
@@ -106,6 +107,11 @@ export function PlannedExpenses({ book, month, liquid, pending, error, clearErro
     clearError();
     setView(next);
   }
+  function open() {
+    show({ screen: 'list' });
+    dialog?.showModal();
+  }
+  useImperativeHandle(openRef, () => open);
   async function commit(change: Change) {
     if (await save(change)) show({ screen: 'list' });
   }
@@ -120,10 +126,7 @@ export function PlannedExpenses({ book, month, liquid, pending, error, clearErro
         type="button"
         aria-haspopup="dialog"
         disabled={pending}
-        onClick={() => {
-          show({ screen: 'list' });
-          dialog?.showModal();
-        }}
+        onClick={open}
       >
         <ClipboardList size={21} aria-hidden="true" />
         <span>
