@@ -11,8 +11,8 @@ Website phục vụ quản lý tài chính cá nhân bằng tiếng Việt. Dự
 
 ## Kiến trúc ưu tiên
 
-- Một ứng dụng Next.js App Router, TypeScript strict, Tailwind CSS, shadcn/ui và MongoDB cho một người. Không có đăng ký, đăng nhập hay phân quyền trong ứng dụng. Mặc định chỉ chạy trên máy cá nhân qua 127.0.0.1. Nếu dùng VPS, chỉ cho truy cập qua mạng riêng hoặc đường hầm cá nhân.
-- Trên Vercel, bật Vercel Authentication cho All Deployments trước khi cấu hình MongoDB. Chỉ cho mở sổ ở địa chỉ HTTPS chính thức đã đặt trong `MANAGE_MONEY_ORIGIN` của Production.
+- Một ứng dụng Next.js App Router, TypeScript strict, Tailwind CSS, shadcn/ui và MongoDB. Các thao tác sổ chung không yêu cầu tài khoản (Q10). Khi chạy trên máy cá nhân, dùng 127.0.0.1. Nếu dùng VPS, giới hạn qua mạng riêng hoặc đường hầm cá nhân.
+- Theo Q10, dùng Vercel Authentication ở mức Standard Protection. Tên miền HTTPS chính thức đặt trong `MANAGE_MONEY_ORIGIN` của Production cho người có liên kết xem, thêm, sửa và xóa dữ liệu sổ chung. Các liên kết triển khai sinh tự động tiếp tục được Vercel bảo vệ.
 - Dùng driver mongodb trên máy chủ và tái sử dụng MongoClient như save-pass-web. Dùng database riêng, giữ MONGODB_URI, MONGODB_DB và MONGODB_COLLECTION phía máy chủ. Chỉ dùng dữ liệu giả trong kiểm thử, log và ảnh minh họa đưa vào kho mã.
 - Giao diện xử lý nhập liệu và hiển thị. Dùng Server Actions để ghi, kiểm tra đầu vào, nguồn yêu cầu và tham chiếu trên máy chủ. Đặt phép tính dùng chung trong lớp nghiệp vụ. Quản lý validator và chỉ mục bằng migration có phiên bản.
 - Dùng replica set hỗ trợ transaction cho chuyển tiền, chuyển kỳ và xóa chi tiết kỳ. Theo BR10 và Q12, chủ dự án có thể chọn bất kỳ kỳ đã đóng nào, xem trước và xác nhận. Giữ một dòng tổng hợp M–S và biến động gộp để bảo toàn số dư và dư nợ đúng mốc. Chuyển kỳ không tự xóa dữ liệu.

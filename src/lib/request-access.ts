@@ -5,7 +5,7 @@ export function allowsBookRequest(headers: Pick<Headers, 'get'>, write = false) 
   const httpsOrigin = 'https://' + host;
   const onVercel = process.env.VERCEL === '1';
   if (onVercel) {
-    // The configured production domain must be protected by Vercel Authentication.
+    // The configured production domain is the only Vercel origin that serves the book.
     if (process.env.VERCEL_ENV !== 'production' || process.env.MANAGE_MONEY_ORIGIN !== httpsOrigin)
       return false;
   } else if (!/^(127\.0\.0\.1|localhost)(:\d{1,5})?$/.test(host)) {
