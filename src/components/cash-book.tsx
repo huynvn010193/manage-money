@@ -244,7 +244,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
       }));
     else setDraft(next);
   }
-  async function commit(row: Row | null, column: Field, advance = true, again = false) {
+  async function commit(row: Row | null, column: Field, advance = true) {
     if (busy.current) return;
     const id = row?.id ?? NEW;
     const edit = edits[id];
@@ -302,10 +302,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
       setDraftDay(line.date);
       if (advance) target(NEW, field);
     }
-    if (dialog.current?.open) {
-      if (!again || row) dialog.current.close();
-      else target(NEW, 'title');
-    }
+    if (dialog.current?.open) dialog.current.close();
   }
 
   async function cancel(row: Row) {
@@ -775,14 +772,14 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void commit(mobileRow, 'title', false, true);
+            void commit(mobileRow, 'title', false);
           }}
         >
           <EntryFields {...inputProps(mobileRow)} mobile />
           <div className="phone-submit">
             {statusMessage}
             <Button className="h-11 w-full" disabled={pending}>
-              {mobileRow ? 'Lưu thay đổi' : 'Lưu và nhập tiếp'}
+              {mobileRow ? 'Lưu thay đổi' : 'Lưu'}
             </Button>
             {mobileRow && (
               <Button

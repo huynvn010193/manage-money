@@ -195,20 +195,29 @@ test(
     await click('Lọc giao dịch');
     await journal.getByRole('button', { name: /Ăn sáng 2/ }).click();
     assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Ăn sáng 2');
-    await page.getByRole('dialog', { name: 'Giao dịch' }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    const mobileEntry = page.getByRole('dialog', { name: 'Giao dịch', exact: true });
+    await mobileEntry.getByRole('button', { name: 'Đóng', exact: true }).click();
     await click('Thêm giao dịch');
+    const mobileDate = await cell('date', 'dialog[open]').inputValue();
+    const mobileAccount = await cell('account', 'dialog[open]').inputValue();
     await cell('title', 'dialog[open]').fill('Cà phê');
     await cell('amount', 'dialog[open]').fill('20000');
+    const mobileAmountBeforeRetry = await cell('amount', 'dialog[open]').inputValue();
     await page.route(url, (r) => r.abort('failed'), { times: 1 });
-    await click('Lưu và nhập tiếp');
-    await page.locator('dialog[open] [role=alert]').waitFor();
+    await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await mobileEntry.getByRole('alert').waitFor();
     assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Cà phê');
-    await click('Lưu và nhập tiếp');
-    await page.waitForFunction(
-      () => document.querySelector('dialog[open] [data-field=title]')?.value === '',
-    );
+    assert.equal(await cell('amount', 'dialog[open]').inputValue(), mobileAmountBeforeRetry);
+    await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await mobileEntry.waitFor({ state: 'hidden' });
+    await journal.getByRole('button', { name: /Cà phê/ }).waitFor();
     assert.equal(await count(), 5);
-    await page.getByRole('dialog', { name: 'Giao dịch' }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    await click('Thêm giao dịch');
+    assert.equal(await cell('date', 'dialog[open]').inputValue(), mobileDate);
+    assert.equal(await cell('account', 'dialog[open]').inputValue(), mobileAccount);
+    assert.equal(await cell('title', 'dialog[open]').inputValue(), '');
+    assert.equal(await cell('amount', 'dialog[open]').inputValue(), '');
+    await mobileEntry.getByRole('button', { name: 'Đóng', exact: true }).click();
     await c.insertOne({
       type: 'period', status: 'closed', month_label: '2000-01',
       starts_on: '2000-01-01', ends_on: '2000-01-31',
@@ -277,11 +286,8 @@ test(
     await cell('title', 'dialog[open]').fill('Mua đồ gia dụng');
     await cell('amount', 'dialog[open]').fill('1234567890');
     await cell('group', 'dialog[open]').fill('Đồ gia dụng');
-    await click('Lưu và nhập tiếp');
-    await page.waitForFunction(
-      () => document.querySelector('dialog[open] [data-field=title]')?.value === '',
-    );
-    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await mobileEntry.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.spent dd').innerText(), '1.234.657.890 đ');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
     const mobileAmount = journal.getByRole('button', { name: /Mua đồ gia dụng/ }).locator('b');
