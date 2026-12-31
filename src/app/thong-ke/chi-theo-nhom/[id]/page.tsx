@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
+import { ExportExcelButton } from '@/components/export-excel-button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { vnd } from '@/lib/period';
 import type { ExpenseGroup } from '@/lib/report';
@@ -11,7 +12,7 @@ import { allowsBookRequest } from '@/lib/request-access';
 
 export const metadata: Metadata = { title: 'Chi theo nhóm | Manage-money' };
 
-const colors = ['var(--color-primary)', '#32675c', '#556d42', '#9a5629', '#6f617f'];
+const colors = ['var(--color-primary)', '#c43b3b', '#b78100', '#1d4ed8', '#8b4bb3'];
 const otherColor = '#697772';
 const amount = new Intl.NumberFormat('vi-VN');
 const percentage = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
@@ -134,9 +135,12 @@ export default async function ExpenseGroupsPage({ params }: { params: Promise<{ 
       >
         <ArrowLeft size={16} aria-hidden="true" /> Sổ thu chi
       </Link>
-      <div className="mb-4">
-        <h1>Chi theo nhóm</h1>
-        <p className="text-muted-foreground">Kỳ {monthText}</p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1>Chi theo nhóm</h1>
+          <p className="text-muted-foreground">Kỳ {monthText}</p>
+        </div>
+        <ExportExcelButton period={id} month={report.month} />
       </div>
       {report.total > 0 && report.groups.length > 0 ? (
         <ExpenseBreakdown groups={report.groups} total={report.total} />

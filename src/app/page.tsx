@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { BookOpen, CalendarDays, Database, RefreshCw, NotebookPen } from 'lucide-react';
 import { CashBook } from '@/components/cash-book';
+import { ExportExcelButton } from '@/components/export-excel-button';
 import { PeriodForm } from '@/components/period-form';
 import { readLedger } from '@/lib/ledger';
 import { allowsBookRequest } from '@/lib/request-access';
@@ -59,6 +60,13 @@ export default async function Home({
                 )}
               </div>
             </details>
+            {result && (
+              <ExportExcelButton
+                key={month}
+                period={result.selected._id.toHexString()}
+                month={month}
+              />
+            )}
             {result?.isOpen && (
               <PeriodForm month={month} previous={result.selected._id.toHexString()} />
             )}

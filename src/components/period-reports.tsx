@@ -14,6 +14,7 @@ import {
   type SummaryInput,
 } from '@/lib/report';
 import { Button } from './ui/button';
+import { ExportExcelButton } from './export-excel-button';
 
 const monthText = (month: string) => month.split('-').reverse().join('/');
 const fields = [['total_expense', 'Tổng chi'], ...summaryFields] as const;
@@ -117,7 +118,10 @@ export function PeriodReports({ period, pending, savingsToken }: {
     return (
       <div className="period-actions">
         {row.status === 'summary_only' ? (
-          <span>Chỉ còn tổng hợp</span>
+          <>
+            <span>Chỉ còn tổng hợp</span>
+            <ExportExcelButton period={row.id} month={row.month} />
+          </>
         ) : (
           <Button
             variant="ghost"
