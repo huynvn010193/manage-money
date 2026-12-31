@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useId, useRef, useState, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, useLayoutEffect, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
 import { Check, ChevronDown, ListFilter, LockKeyhole, Plus, Search, Trash2, Undo2, X, Pencil } from 'lucide-react';
 import { unlockSavings, writeBook } from '@/app/actions';
 import {
@@ -92,6 +92,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   const [focus, setFocus] = useState<Focus | null>(null);
   const retry = useRef(new Map<string, string>());
   const dialog = useRef<HTMLDialogElement>(null);
+  const sheetDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const moreDialog = useRef<HTMLDialogElement>(null);
   const accountsDialog = useRef<() => void>(null);
   const plansDialog = useRef<() => void>(null);
@@ -330,6 +331,39 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
       setStatus('Đã hủy giao dịch');
       dialog.current?.close();
     }
+  }
+
+  function startSheetDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!isPhone || mobileRow || busy.current || event.pointerType !== 'touch' || !event.isPrimary) return;
+    if (event.target instanceof Element && event.target.closest('button')) return;
+
+    sheetDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dialog.current?.setAttribute('data-dragging', '');
+  }
+
+  function moveSheetDrag(event: PointerEvent<HTMLDivElement>) {
+    const drag = sheetDrag.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    const distance = Math.max(0, event.clientY - drag.y);
+    dialog.current?.style.setProperty('--entry-sheet-drag', `${distance}px`);
+  }
+
+  function resetSheetDrag() {
+    sheetDrag.current = null;
+    dialog.current?.removeAttribute('data-dragging');
+    dialog.current?.style.removeProperty('--entry-sheet-drag');
+  }
+
+  function endSheetDrag(event: PointerEvent<HTMLDivElement>) {
+    const drag = sheetDrag.current;
+    if (drag?.pointerId !== event.pointerId) return;
+
+    const distance = event.clientY - drag.y;
+    if (event.type === 'pointerup' && distance >= 80 && distance > Math.abs(event.clientX - drag.x) && !busy.current) {
+      dialog.current?.close();
+    }
+    resetSheetDrag();
   }
 
   function openPhone(row: Row | null) {
@@ -773,8 +807,16 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
         onCancel={(e) => {
           if (pending) e.preventDefault();
         }}
+        onClose={resetSheetDrag}
       >
-        <div className="entry-dialog-heading mb-4 flex items-center justify-between">
+        <div
+          className="entry-dialog-heading mb-4 flex items-center justify-between"
+          onPointerDown={startSheetDrag}
+          onPointerMove={moveSheetDrag}
+          onPointerUp={endSheetDrag}
+          onPointerCancel={endSheetDrag}
+          onLostPointerCapture={endSheetDrag}
+        >
           <h2>{mobileRow ? 'Sửa giao dịch' : 'Thêm giao dịch'}</h2>
           <Button
             aria-label="Đóng"

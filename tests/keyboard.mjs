@@ -204,14 +204,16 @@ test(
       if (!sheet) return false;
       const bounds = sheet.getBoundingClientRect();
       const viewport = window.visualViewport;
-      const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const top = viewport?.offsetTop ?? 0;
+      const bottom = top + (viewport?.height ?? window.innerHeight);
       const save = sheet.querySelector('.phone-submit button').getBoundingClientRect();
       return bounds.left === 0 && bounds.width === window.innerWidth &&
-        Math.abs(bounds.bottom - bottom) < 1 && save.bottom < bottom;
+        Math.abs(bounds.top - top) < 1 && Math.abs(bounds.bottom - bottom) < 1 && save.bottom < bottom;
     });
     await bottomSheetFits();
     assert.equal(await entrySheet.evaluate((el) => el.contains(document.activeElement) &&
       !(document.activeElement instanceof HTMLInputElement)), true);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
     // Mobile browsers resize only the visual viewport when the keyboard opens.
     await page.evaluate(() => {
       const viewport = window.visualViewport;
@@ -222,7 +224,12 @@ test(
       viewport.dispatchEvent(new Event('resize'));
     });
     await bottomSheetFits();
-    assert.ok(await entrySheet.locator('.entry-dialog-fields').evaluate((el) => el.scrollHeight > el.clientHeight));
+    const sheetFields = entrySheet.locator('.entry-dialog-fields');
+    assert.equal(await sheetFields.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none');
+    assert.ok(await sheetFields.evaluate((el) => {
+      el.scrollTop = 80;
+      return el.scrollTop > 0;
+    }));
     await page.evaluate(() => {
       const viewport = window.visualViewport;
       delete viewport.height;
@@ -248,6 +255,35 @@ test(
     assert.equal(await cell('account', 'dialog[open]').inputValue(), mobileAccount);
     assert.equal(await cell('title', 'dialog[open]').inputValue(), '');
     assert.equal(await cell('amount', 'dialog[open]').inputValue(), '');
+
+    await cell('title', 'dialog[open]').fill('Bản nháp khi vuốt');
+    const touch = await page.context().newCDPSession(page);
+    const swipeSheet = async (distance) => {
+      const heading = await entrySheet.locator('.entry-dialog-heading').boundingBox();
+      const x = heading.x + heading.width / 2;
+      const y = heading.y + 12;
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 4; step++) {
+        const point = { x, y: y + distance * step / 4 };
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    try {
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await bottomSheetFits();
+      await swipeSheet(28);
+      await bottomSheetFits();
+      await swipeSheet(144);
+      await mobileEntry.waitFor({ state: 'hidden' });
+      assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
+    } finally {
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await touch.detach();
+    }
+    await click('Thêm giao dịch');
+    assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Bản nháp khi vuốt');
+    await cell('title', 'dialog[open]').clear();
     await mobileEntry.getByRole('button', { name: 'Đóng', exact: true }).click();
     await c.insertOne({
       type: 'period', status: 'closed', month_label: '2000-01',
