@@ -54,17 +54,13 @@ export type Account = {
   revision: number;
 };
 
-export function isJournalKind(kind: unknown): kind is 'income' | 'expense' | 'transfer' {
-  return kind === 'income' || kind === 'expense' || kind === 'transfer';
-}
-
 export function flexibleJournalDate(
   kind: Row['kind'],
   account?: Account['kind'],
   destination?: Account['kind'],
 ) {
   return (
-    isJournalKind(kind) &&
+    (kind === 'income' || kind === 'expense' || kind === 'transfer') &&
     account !== 'savings' &&
     destination !== 'savings'
   );

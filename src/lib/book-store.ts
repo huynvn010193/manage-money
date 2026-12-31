@@ -6,7 +6,6 @@ import {
   debtKind,
   flexibleJournalDate,
   isDebtKind,
-  isJournalKind,
   isPrincipal,
   InputError,
   parseLine,
@@ -816,7 +815,7 @@ async function requireLiquidAccounts(
   )) throw new InputError(locked);
 }
 
-async function apply(c: Store, session: ClientSession, { period, key, change: m }: Request, allowSavings: boolean, journalOnly: boolean) {
+async function apply(c: Store, session: ClientSession, { period, key, change: m }: Request, allowSavings: boolean) {
   const now = new Date(),
     periodId = oid(period);
   const conflict = 'Dữ liệu đã thay đổi. Hãy tải lại sổ trước khi sửa tiếp.';
@@ -838,9 +837,6 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
         )
       : null;
 
-  if (journalOnly && current && (current.debt_id || !isJournalKind(current.kind))) {
-    throw new InputError('Hãy quản lý giao dịch này trên web.');
-  }
   if (!allowSavings) await requireLiquidAccounts(c, session, m, current);
   if (m.op === 'delete-account') return deleteAccount(c, session, m, now);
 
@@ -1107,17 +1103,13 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
   return storeEntry(c, session, periodId, key, now, fields, current);
 }
 
-export async function changeBook(
-  request: Request,
-  allowSavings = true,
-  { journalOnly = false } = {},
-) {
+export async function changeBook(request: Request, allowSavings = true) {
   if (!/^[a-f0-9-]{36}$/.test(request.key)) throw new InputError('Mã yêu cầu không hợp lệ.');
   const c = await bookCollection();
   await ensureIndexes(c);
   const { client } = await database();
   const savedId = await client.withSession((session) =>
-    session.withTransaction(() => apply(c, session, request, allowSavings, journalOnly)),
+    session.withTransaction(() => apply(c, session, request, allowSavings)),
   );
   return readSnapshot(async (session) => {
     const period = await c.findOne<WithId<Period>>(
