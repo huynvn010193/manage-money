@@ -555,6 +555,67 @@ dialog.book-dialog {
   .book-dialog {
     padding: 16px;
   }
+  dialog.book-dialog.mobile-entry-sheet {
+    position: fixed;
+    inset: auto 0 var(--entry-sheet-bottom, 0px);
+    width: 100%;
+    max-width: none;
+    max-height: calc(var(--entry-sheet-height, 100dvh) * 0.92);
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 28px 28px 0 0;
+  }
+  .mobile-entry-sheet[open],
+  .mobile-entry-sheet form {
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-entry-sheet form {
+    min-height: 0;
+    gap: 0;
+  }
+  .mobile-entry-sheet .entry-dialog-heading {
+    flex: none;
+    margin-bottom: 0;
+    padding: 12px 16px 4px;
+  }
+  .mobile-entry-sheet .entry-dialog-heading h2 {
+    font-size: 17px;
+  }
+  .mobile-entry-sheet .entry-dialog-heading button {
+    width: 44px;
+    height: 44px;
+  }
+  .mobile-entry-sheet .entry-dialog-fields {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 4px 16px 12px;
+    scroll-padding-block: 8px;
+  }
+  .mobile-entry-sheet .phone-submit {
+    position: static;
+    flex: none;
+    border-top: 1px solid var(--color-border);
+    padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+  }
+  .mobile-entry-sheet .phone-submit button {
+    min-height: 52px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 740px) and (prefers-reduced-motion: no-preference) {
+  .mobile-entry-sheet[open] {
+    animation: entry-sheet-in 260ms ease-out;
+  }
+}
+
+@keyframes entry-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
 }
 
 .sheet .sheet-info span {

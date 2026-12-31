@@ -198,6 +198,37 @@ test(
     const mobileEntry = page.getByRole('dialog', { name: 'Giao dịch', exact: true });
     await mobileEntry.getByRole('button', { name: 'Đóng', exact: true }).click();
     await click('Thêm giao dịch');
+    const entrySheet = page.locator('.mobile-entry-sheet[open]');
+    const bottomSheetFits = () => page.waitForFunction(() => {
+      const sheet = document.querySelector('.mobile-entry-sheet[open]');
+      if (!sheet) return false;
+      const bounds = sheet.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const save = sheet.querySelector('.phone-submit button').getBoundingClientRect();
+      return bounds.left === 0 && bounds.width === window.innerWidth &&
+        Math.abs(bounds.bottom - bottom) < 1 && save.bottom < bottom;
+    });
+    await bottomSheetFits();
+    assert.equal(await entrySheet.evaluate((el) => el.contains(document.activeElement) &&
+      !(document.activeElement instanceof HTMLInputElement)), true);
+    // Mobile browsers resize only the visual viewport when the keyboard opens.
+    await page.evaluate(() => {
+      const viewport = window.visualViewport;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 360 },
+        offsetTop: { configurable: true, value: 24 },
+      });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await bottomSheetFits();
+    assert.ok(await entrySheet.locator('.entry-dialog-fields').evaluate((el) => el.scrollHeight > el.clientHeight));
+    await page.evaluate(() => {
+      const viewport = window.visualViewport;
+      delete viewport.height;
+      delete viewport.offsetTop;
+      viewport.dispatchEvent(new Event('resize'));
+    });
     const mobileDate = await cell('date', 'dialog[open]').inputValue();
     const mobileAccount = await cell('account', 'dialog[open]').inputValue();
     await cell('title', 'dialog[open]').fill('Cà phê');
@@ -283,6 +314,7 @@ test(
     assert.equal(await page.locator('.spent dd').innerText(), '90.000 đ');
     await page.setViewportSize({ width: 375, height: 710 });
     await click('Thêm giao dịch');
+    await bottomSheetFits();
     await cell('title', 'dialog[open]').fill('Mua đồ gia dụng');
     await cell('amount', 'dialog[open]').fill('1234567890');
     await cell('group', 'dialog[open]').fill('Đồ gia dụng');

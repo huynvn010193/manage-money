@@ -184,6 +184,24 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   useLayoutEffect(() => {
     if (isPhone && mobileControls === 'search') searchInput.current?.focus();
   }, [isPhone, mobileControls]);
+  useLayoutEffect(() => {
+    const modal = dialog.current;
+    const viewport = window.visualViewport;
+    if (!isPhone || !modal || !viewport) return;
+
+    const fitSheet = () => {
+      const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      modal.style.setProperty('--entry-sheet-bottom', `${bottom}px`);
+      modal.style.setProperty('--entry-sheet-height', `${viewport.height}px`);
+    };
+    fitSheet();
+    viewport.addEventListener('resize', fitSheet);
+    viewport.addEventListener('scroll', fitSheet);
+    return () => {
+      viewport.removeEventListener('resize', fitSheet);
+      viewport.removeEventListener('scroll', fitSheet);
+    };
+  }, [isPhone]);
 
   async function save(change: Change, onError?: (field?: Field) => void) {
     if (busy.current) return false;
@@ -323,7 +341,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
     setError('');
     setInvalid(undefined);
     dialog.current?.showModal();
-    target(row?.id ?? NEW, 'title');
+    if (row) target(row.id, 'title');
   }
   function openFinance(view: FinanceView | null) {
     setError('');
@@ -750,13 +768,13 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
       </dialog>
       <dialog
         ref={dialog}
-        className="book-dialog"
+        className={mobileRow ? 'book-dialog' : 'book-dialog mobile-entry-sheet'}
         aria-label="Giao dịch"
         onCancel={(e) => {
           if (pending) e.preventDefault();
         }}
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="entry-dialog-heading mb-4 flex items-center justify-between">
           <h2>{mobileRow ? 'Sửa giao dịch' : 'Thêm giao dịch'}</h2>
           <Button
             aria-label="Đóng"
@@ -775,7 +793,9 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
             void commit(mobileRow, 'title', false);
           }}
         >
-          <EntryFields {...inputProps(mobileRow)} mobile />
+          <div className="entry-dialog-fields grid gap-3">
+            <EntryFields {...inputProps(mobileRow)} mobile />
+          </div>
           <div className="phone-submit">
             {statusMessage}
             <Button className="h-11 w-full" disabled={pending}>
