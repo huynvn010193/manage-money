@@ -319,6 +319,7 @@ export function Opening({
       className="opening"
       inputMode="numeric"
       aria-label="Lưu động đầu kỳ"
+      data-app-update={raw !== (value === null ? '' : String(value)) ? 'editing' : undefined}
       value={raw}
       autoFocus
       onFocus={(e) => e.target.select()}

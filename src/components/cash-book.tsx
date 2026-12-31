@@ -103,6 +103,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   const [toolsOpen, setToolsOpen] = useState(false);
   const [finance, setFinance] = useState<FinanceView | null>(null);
   const [savingsToken, setSavingsToken] = useState<string>();
+  const hasDraft = Boolean(draft.title || draft.amount || draft.note || draft.group);
   if (serverBook !== initial) {
     setServerBook(initial);
     setBook(initial);
@@ -252,13 +253,12 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
     const next = row ? filtered.slice(index + 1).find((r) => !isDebtKind(r.kind)) : null;
     const field = column === 'destination' && line.kind !== 'transfer' ? 'group' : column;
     const goNext = () => {
-      const keepDraft = !!(draft.title || draft.amount || draft.note || draft.group);
-      if (!next && row && hasAccounts && !keepDraft) {
+      if (!next && row && hasAccounts && !hasDraft) {
         const account = active.find((a) => a.id === line.account) ?? active[0];
         setDraft(blank(line.date, account.id, line.kind, line.destination));
         setDraftDay(line.date);
       }
-      const nextKind = next?.kind ?? (keepDraft ? draft.kind : line.kind);
+      const nextKind = next?.kind ?? (hasDraft ? draft.kind : line.kind);
       const col =
         field === 'group' || field === 'destination'
           ? nextKind === 'transfer'
@@ -574,7 +574,10 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
           </div>
         </div>
       </div>
-      <section className="ledger sheet">
+      <section
+        className="ledger sheet"
+        data-app-update={pending ? 'saving' : hasDraft || Object.keys(edits).length > 0 ? 'editing' : undefined}
+      >
         <div className="phone-only mobile-journal-heading">
           <h2>Giao dịch</h2>
           <div className="flex items-center">

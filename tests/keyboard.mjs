@@ -36,6 +36,7 @@ test(
           MONGODB_COLLECTION: 'ledger',
           SAVINGS_PIN: '01234',
           SAVINGS_SESSION_SECRET: 'savings-keyboard-test-only-secret-01234',
+          MANAGE_MONEY_RELEASE: 'test-current',
         },
         stdio: ['ignore', 'pipe', 'inherit'],
       },
@@ -432,5 +433,66 @@ test(
     await click('Sửa công nợ');
     const debtEdit = page.getByRole('dialog', { name: 'Sửa giao dịch công nợ', exact: true });
     assert.equal(await debtEdit.getByLabel('Số tiền (đ)').inputValue(), '100000');
+
+    await t.test('PWA báo bản mới, giữ dòng đang nhập và tải lại đúng kỳ', async () => {
+      const endpoint = url + 'api/app-release';
+      const currentRelease = await page.request.get(endpoint);
+      assert.equal(currentRelease.headers()['cache-control'], 'no-store');
+      assert.deepEqual(await currentRelease.json(), { release: 'test-current' });
+
+      const period = await c.findOne({ type: 'period' });
+      const ledger = url + '?ky=' + period.month_label + '&loai=expense';
+      let release = 'test-current';
+      await page.route(endpoint, (route) => route.fulfill({ json: { release } }));
+      const checkRelease = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      const update = page.getByRole('button', { name: 'Cập nhật ngay', exact: true });
+      const firstCheck = page.waitForResponse(endpoint);
+      await page.goto(ledger);
+      await firstCheck;
+      assert.equal(await update.count(), 0);
+
+      await cell('title').fill('Bản nháp khi có bản cập nhật');
+      await cell('amount').fill('15000');
+      release = 'test-next';
+      await checkRelease();
+      await update.click();
+      await page.getByText('Hãy lưu hoặc hủy phần đang nhập trước khi cập nhật.').waitFor();
+      assert.equal(await cell('title').inputValue(), 'Bản nháp khi có bản cập nhật');
+
+      const gate = Promise.withResolvers();
+      await page.route(ledger, async (route) => {
+        await gate.promise;
+        await route.continue();
+      }, { times: 1 });
+      const previousCount = await count();
+      try {
+        await cell('amount').press('Enter');
+        await page.locator('[data-app-update="saving"]').waitFor();
+        await update.click();
+        await page.getByText('Đang lưu dữ liệu. Hãy thử lại sau khi lưu xong.').waitFor();
+      } finally {
+        gate.resolve();
+      }
+      await saved();
+      assert.equal(await count(), previousCount + 1);
+
+      await page.setViewportSize({ width: 360, height: 710 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+      assert.ok((await update.boundingBox()).height >= 44);
+      await click('Đóng thông báo cập nhật');
+      assert.equal(await update.count(), 0);
+
+      release = 'test-next-again';
+      await checkRelease();
+      await update.waitFor();
+      release = 'test-current';
+      await Promise.all([
+        page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame() && frame.url() === ledger),
+        update.click(),
+      ]);
+      await page.getByRole('heading', { name: 'Sổ thu chi', exact: true }).waitFor();
+      assert.equal(await update.count(), 0);
+      assert.equal(await count(), previousCount + 1);
+    });
   },
 );
