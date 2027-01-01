@@ -242,9 +242,11 @@ test(
       const viewport = window.visualViewport;
       const top = viewport?.offsetTop ?? 0;
       const bottom = top + (viewport?.height ?? window.innerHeight);
+      const heading = sheet.querySelector('.entry-dialog-heading').getBoundingClientRect();
       const save = sheet.querySelector('.phone-submit button').getBoundingClientRect();
       return bounds.left === 0 && bounds.width === window.innerWidth &&
-        Math.abs(bounds.top - top) < 1 && Math.abs(bounds.bottom - bottom) < 1 && save.bottom < bottom;
+        Math.abs(bounds.top) < 1 && Math.abs(bounds.bottom - window.innerHeight) < 1 &&
+        Math.abs(heading.top - top) < 1 && save.bottom < bottom;
     });
     await bottomSheetFits();
     assert.equal(await entrySheet.evaluate((el) => el.contains(document.activeElement) &&
@@ -257,6 +259,7 @@ test(
     await bottomSheetFits();
     assert.equal(await entrySheet.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
     await page.setViewportSize({ width: 360, height: 710 });
+    await mobileField('note').focus();
     // Mobile browsers resize only the visual viewport when the keyboard opens.
     await page.evaluate(() => {
       const viewport = window.visualViewport;
@@ -268,6 +271,14 @@ test(
     });
     await bottomSheetFits();
     const sheetFields = entrySheet.locator('.entry-dialog-fields');
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector('.mobile-entry-sheet[data-state=open] .entry-dialog-fields');
+      const focused = document.activeElement;
+      if (!scroller?.contains(focused) || scroller.scrollTop === 0) return false;
+      const visible = scroller.getBoundingClientRect();
+      const field = focused.getBoundingClientRect();
+      return field.bottom <= visible.bottom && field.top > visible.top + 40;
+    });
     assert.equal(await sheetFields.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none');
     assert.ok(await sheetFields.evaluate((el) => {
       el.scrollTop = 80;

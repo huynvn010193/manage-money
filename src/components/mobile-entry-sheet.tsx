@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { Dialog } from 'radix-ui';
@@ -17,14 +17,15 @@ function subscribeViewport(onChange: () => void) {
   };
 }
 
-function viewportInset() {
+function viewportPadding() {
   const viewport = window.visualViewport;
   if (!viewport) return '0px';
-  const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-  return `${viewport.offsetTop}px 0 ${bottom}px`;
+  const top = Math.max(0, viewport.offsetTop);
+  const bottom = Math.max(0, window.innerHeight - viewport.height - top);
+  return top || bottom ? `${top}px ${bottom}px` : '0px';
 }
 
-const serverViewportInset = () => '0px';
+const serverViewportPadding = () => '0px';
 
 export function MobileEntrySheet({
   open, pending, onClose, onSave, panelRef, triggerRef, status, children,
@@ -38,8 +39,26 @@ export function MobileEntrySheet({
   status: ReactNode;
   children: ReactNode;
 }) {
-  const inset = useSyncExternalStore(subscribeViewport, viewportInset, serverViewportInset);
+  const padding = useSyncExternalStore(subscribeViewport, viewportPadding, serverViewportPadding);
+  const fields = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
+
+  useLayoutEffect(() => {
+    if (!open || padding === '0px') return;
+    const scroller = fields.current;
+    const focused = document.activeElement;
+    if (!scroller || !(focused instanceof HTMLElement) || !scroller.contains(focused)) return;
+
+    const frame = requestAnimationFrame(() => {
+      const visible = scroller.getBoundingClientRect();
+      const field = focused.getBoundingClientRect();
+      const clippedBelow = field.bottom - visible.bottom + 8;
+      const clippedAbove = field.top - visible.top - 8;
+      if (clippedBelow > 0) scroller.scrollTop += clippedBelow;
+      else if (clippedAbove < 0) scroller.scrollTop += clippedAbove;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, padding]);
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -51,7 +70,6 @@ export function MobileEntrySheet({
         disableDrag={pending}
         dragCloseThreshold={0.15}
         prefersReducedMotion={Boolean(reduceMotion)}
-        style={{ inset }}
         unstyled
       >
         <Dialog.Content
@@ -65,7 +83,7 @@ export function MobileEntrySheet({
             triggerRef.current?.focus({ preventScroll: true });
           }}
         >
-          <Sheet.Container className="book-dialog mobile-entry-sheet">
+          <Sheet.Container className="book-dialog mobile-entry-sheet" style={{ paddingBlock: padding }}>
             <Sheet.Header className="entry-dialog-heading flex items-center justify-between">
               <Dialog.Title>Thêm giao dịch</Dialog.Title>
               <Button
@@ -81,7 +99,7 @@ export function MobileEntrySheet({
               </Button>
             </Sheet.Header>
             <form onSubmit={(event) => { event.preventDefault(); onSave(); }}>
-              <Sheet.Content disableDrag scrollClassName="entry-dialog-fields">
+              <Sheet.Content disableDrag scrollClassName="entry-dialog-fields" scrollRef={fields}>
                 <div className="grid gap-3">{children}</div>
               </Sheet.Content>
               <div className="phone-submit">
