@@ -1,6 +1,9 @@
+import { Fragment } from 'react';
+import { Star } from 'lucide-react';
 import { kinds, type Field, type Line, type Account } from '@/lib/book';
 import { formatVndInput } from '@/lib/period';
 import { DateInput } from './date-input';
+import { Button } from './ui/button';
 import { TableCell } from './ui/table';
 
 export const labels = {
@@ -127,6 +130,24 @@ export function EntryFields({
   return fields.map((f) => {
     const key = f === 'group' && value.kind === 'transfer' ? 'destination' : f;
     if (mobile && key === 'date') return field(key);
+    if (mobile && key === 'amount' && value.kind === 'expense') {
+      return (
+        <Fragment key={key}>
+          <label>{labels[key]}{field(key)}</label>
+          <Button
+            type="button"
+            variant="outline"
+            className="expense-highlight-toggle h-11 justify-start"
+            aria-pressed={Boolean(value.highlighted)}
+            disabled={pending}
+            onClick={() => onChange({ ...value, highlighted: !value.highlighted })}
+          >
+            <Star aria-hidden="true" />
+            Đánh dấu nổi bật
+          </Button>
+        </Fragment>
+      );
+    }
     return mobile ? (
       <label key={key}>
         {labels[key]}

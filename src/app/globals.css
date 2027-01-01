@@ -10,6 +10,8 @@
   --color-border: #dce2df;
   --color-ring: #155944;
   --color-destructive: #942e14;
+  --color-expense-highlight: #ffe2df;
+  --color-expense-highlight-accent: #a62930;
 }
 
 @layer base {
@@ -386,7 +388,7 @@ dd {
   width: 15%;
 }
 .sheet th:last-child {
-  width: 70px;
+  width: 96px;
 }
 .sheet td {
   padding: 0;
@@ -407,8 +409,13 @@ dd {
   background: #edf8f1;
   color: #104c3a;
 }
-.sheet tr:focus-within:not(.subtotal) {
+.sheet tr:focus-within:not(.subtotal, [data-highlighted='true']) {
   background: #f2f9f6;
+}
+.sheet tr[data-highlighted='true'] {
+  background: var(--color-expense-highlight);
+  color: var(--color-foreground);
+  font-weight: 700;
 }
 .sheet td:focus-within:not(.controls) {
   outline: 2px solid var(--color-primary);
@@ -462,9 +469,25 @@ dd {
 .controls button:focus-visible {
   outline: 2px solid var(--color-primary);
 }
-.draft-row .controls button {
+.draft-row .controls button:not(.expense-highlight-toggle) {
   color: white;
   background: var(--color-primary);
+}
+.controls button.expense-highlight-toggle[aria-pressed='true'],
+.book-dialog .expense-highlight-toggle[aria-pressed='true'] {
+  background: var(--color-expense-highlight);
+  color: var(--color-expense-highlight-accent);
+}
+.expense-highlight-toggle[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.sheet tr[data-highlighted='true'] .row-mark,
+.sheet tr[data-highlighted='true'] td :is(input[data-field], select[data-field]) {
+  color: inherit;
+  font-weight: inherit;
+}
+.sheet tr[data-highlighted='true'] td:focus-within:not(.controls, :has([aria-invalid='true'])) {
+  background: var(--color-expense-highlight);
 }
 .phone-only {
   display: none;
@@ -1451,6 +1474,16 @@ dialog.statistics-dialog {
     padding: 10px 0;
     font-size: 16px;
     line-height: 1.35;
+  }
+  .mobile-journal .phone-line[data-highlighted='true'] {
+    padding-inline-start: 8px;
+    background: var(--color-expense-highlight);
+    color: var(--color-foreground);
+    font-weight: 700;
+  }
+  .mobile-journal .phone-line[data-highlighted='true'] :is(b, small) {
+    color: inherit;
+    font-weight: inherit;
   }
   .mobile-journal-icon {
     display: grid;

@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useId, useRef, useState, useLayoutEffect, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
-import { Check, ChevronDown, ListFilter, LockKeyhole, Plus, Search, Trash2, Undo2, X, Pencil } from 'lucide-react';
+import { Check, ChevronDown, ListFilter, LockKeyhole, Plus, Search, Star, Trash2, Undo2, X, Pencil } from 'lucide-react';
 import { unlockSavings, writeBook } from '@/app/actions';
 import {
   type BookPage,
@@ -49,7 +49,7 @@ const isServerMobileViewport = () => false;
 
 const money = (n: number) => n.toLocaleString('vi-VN');
 function editable(row: Row): Line {
-  const { title, date, kind, account, destination, group, note, savings } = row;
+  const { title, date, kind, account, destination, group, note, savings, highlighted } = row;
   if (isDebtKind(kind)) throw new Error('Use the debt form to edit principal movements.');
   return {
     title,
@@ -60,6 +60,7 @@ function editable(row: Row): Line {
     group,
     note,
     savings,
+    highlighted,
     amount: money(row.amount),
   };
 }
@@ -104,7 +105,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   const [toolsOpen, setToolsOpen] = useState(false);
   const [finance, setFinance] = useState<FinanceView | null>(null);
   const [savingsToken, setSavingsToken] = useState<string>();
-  const hasDraft = Boolean(draft.title || draft.amount || draft.note || draft.group);
+  const hasDraft = Boolean(draft.title || draft.amount || draft.note || draft.group || draft.highlighted);
   if (serverBook !== initial) {
     setServerBook(initial);
     setBook(initial);
@@ -262,6 +263,14 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
         [row.id]: { line: next, revision: prev[row.id]?.revision ?? row.revision },
       }));
     else setDraft(next);
+  }
+  function toggleExpenseHighlight(row: Row | null, line: Line) {
+    const highlighted = !line.highlighted;
+    if (row && !edits[row.id]) {
+      void save({ op: 'highlight-expense', id: row.id, revision: row.revision, highlighted });
+      return;
+    }
+    change(row, { ...line, highlighted });
   }
   async function commit(row: Row | null, column: Field, advance = true) {
     if (busy.current) return;
@@ -453,6 +462,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
         edits={edits}
         fieldsProps={inputProps(row)}
         commit={commit}
+        toggleExpenseHighlight={toggleExpenseHighlight}
         cancel={cancel}
         reset={reset}
         target={target}
@@ -866,6 +876,7 @@ function SheetRow({
   edits,
   fieldsProps,
   commit,
+  toggleExpenseHighlight,
   cancel,
   reset,
   target,
@@ -876,6 +887,7 @@ function SheetRow({
   edits: Record<string, Edit>;
   fieldsProps: React.ComponentProps<typeof EntryFields>;
   commit: (row: Row | null, field: Field, advance?: boolean) => Promise<void>;
+  toggleExpenseHighlight: (row: Row | null, line: Line) => void;
   cancel: (row: Row) => Promise<void>;
   reset: (id: string) => void;
   target: (id: string, field: Field) => void;
@@ -884,10 +896,12 @@ function SheetRow({
 }) {
   const id = row?.id ?? NEW;
   const editing = !!edits[id];
+  const { kind, highlighted } = fieldsProps.value;
   return (
     <TableRow
       key={id}
       data-row={id}
+      data-highlighted={kind === 'expense' && highlighted ? true : undefined}
       className={row ? 'saved-row' : 'draft-row'}
       title={planName ? 'Dự tính: ' + planName : undefined}
       onFocus={(e) => {
@@ -923,6 +937,19 @@ function SheetRow({
       <TableCell className="row-mark">{row ? number : '+'}</TableCell>
       <EntryFields {...fieldsProps} />
       <TableCell className="controls">
+        {kind === 'expense' && (
+          <button
+            type="button"
+            className="expense-highlight-toggle"
+            aria-label="Đánh dấu nổi bật"
+            aria-pressed={Boolean(highlighted)}
+            title={highlighted ? 'Bỏ đánh dấu nổi bật' : 'Đánh dấu nổi bật'}
+            disabled={fieldsProps.pending}
+            onClick={() => toggleExpenseHighlight(row, fieldsProps.value)}
+          >
+            <Star size={16} aria-hidden="true" />
+          </button>
+        )}
         {(!row || editing) && (
           <button
             aria-label={row ? 'Lưu thay đổi' : 'Lưu dòng mới'}

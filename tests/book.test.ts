@@ -59,16 +59,38 @@ test('Sổ theo kỳ: Enter, chuyển tiền, sửa, hủy và số dư', async 
   assert.equal(book.entries.length, 3);
   const row = book.entries.find((r) => r.kind === 'expense')!;
   assert.equal(row.group, 'Ăn uống');
+  assert.equal(row.highlighted, false);
+  const mark = request({ op: 'highlight-expense', id: row.id, revision: row.revision, highlighted: true });
+  await Promise.all([changeBook(mark), changeBook(mark)]);
+  const marked = (await readLedger())!.book;
+  const markedRow = marked.entries.find((r) => r.id === row.id)!;
+  assert.equal(markedRow.highlighted, true);
+  assert.equal(markedRow.revision, row.revision + 1);
+  assert.deepEqual(marked.accounts, book.accounts);
+  assert.deepEqual(summarize(marked.entries), summarize(book.entries));
+  const moved = book.entries.find((r) => r.kind === 'transfer')!;
+  await assert.rejects(
+    write({ op: 'highlight-expense', id: moved.id, revision: moved.revision, highlighted: true }),
+    /Chỉ khoản chi/,
+  );
   const edit = {
     op: 'save',
     line: { ...line, amount: '35000' },
     id: row.id,
-    revision: row.revision,
+    revision: markedRow.revision,
   } as const;
   const corrected = await write(edit);
   assert.equal(summarize(corrected.entries).expense, 35000);
+  const correctedRow = corrected.entries.find((r) => r.id === row.id)!;
+  assert.equal(correctedRow.highlighted, true);
+  await assert.rejects(
+    write({ op: 'highlight-expense', id: row.id, revision: row.revision, highlighted: false }),
+    /Dữ liệu đã thay đổi/,
+  );
+  const unmarked = await write({ op: 'highlight-expense', id: row.id, revision: correctedRow.revision, highlighted: false });
+  assert.equal(unmarked.entries.find((r) => r.id === row.id)?.highlighted, false);
+  assert.deepEqual(summarize(unmarked.entries), summarize(corrected.entries));
   await assert.rejects(write(edit));
-  const moved = book.entries.find((r) => r.kind === 'transfer')!;
   const cancel = request({ op: 'void', id: moved.id, revision: moved.revision });
   await changeBook(cancel);
   const cancelled = await changeBook(cancel);

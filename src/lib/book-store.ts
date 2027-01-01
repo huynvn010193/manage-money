@@ -87,6 +87,7 @@ export type Entry = Stamp & {
   debt_id?: ObjectId;
   savings_id?: ObjectId;
   plan_id?: ObjectId;
+  highlighted?: boolean;
   description: string;
   note: string;
   voided_at?: Date;
@@ -305,6 +306,7 @@ export async function loadBook(period: WithId<Period>, session: ClientSession): 
     debt: r.debt_id?.toHexString(),
     savings: r.savings_id?.toHexString(),
     plan: r.plan_id?.toHexString(),
+    highlighted: r.kind === 'expense' && r.highlighted === true,
     revision: r.revision ?? 0,
   });
   const debtHistory = Map.groupBy(history, (r) => r.debt_id?.toHexString());
@@ -654,7 +656,7 @@ function principalAmount(value: string) {
 }
 
 type EntryFields = Movement &
-  Pick<Entry, 'description' | 'note' | 'category_id' | 'savings_id' | 'plan_id'>;
+  Pick<Entry, 'description' | 'note' | 'category_id' | 'savings_id' | 'plan_id' | 'highlighted'>;
 
 async function storeEntry(
   c: Store,
@@ -675,6 +677,7 @@ async function storeEntry(
       'category_id',
       'savings_id',
       'plan_id',
+      'highlighted',
     ] as const) {
       if (!fields[field]) unset[field] = '';
     }
@@ -829,8 +832,11 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
     period_id: periodId,
     voided_at: null,
   };
+  const refersToEntry =
+    m.op === 'save' || m.op === 'void' || m.op === 'debt-entry' ||
+    m.op === 'link-plan' || m.op === 'highlight-expense';
   const current =
-    (m.op === 'save' || m.op === 'void' || m.op === 'debt-entry' || m.op === 'link-plan') && m.id
+    refersToEntry && m.id
       ? await c.findOne<WithId<Entry>>(
           { type: 'transaction', period_id: periodId, _id: oid(m.id) },
           { session },
@@ -854,6 +860,7 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
   if (
     m.op === 'void' ||
     m.op === 'link-plan' ||
+    m.op === 'highlight-expense' ||
     ((m.op === 'save' || m.op === 'debt-entry') && m.id)
   ) {
     if (current?.last_request_id === key) return current._id.toHexString();
@@ -869,6 +876,20 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
   );
   if (!touch.matchedCount) throw new InputError(conflict);
   if (m.op === 'reconcile') return;
+  if (m.op === 'highlight-expense') {
+    if (current?.kind !== 'expense') throw new InputError('Chỉ khoản chi được đánh dấu nổi bật.');
+    if (typeof m.highlighted !== 'boolean') throw new InputError('Dấu nổi bật không hợp lệ.');
+    const stamp = { last_request_id: key, updated_at: now };
+    await c.updateOne(
+      { ...filter, _id: current._id },
+      {
+        ...(m.highlighted ? { $set: { ...stamp, highlighted: true } } : { $set: stamp, $unset: { highlighted: '' } }),
+        $inc: { revision: 1 },
+      },
+      { session },
+    );
+    return current._id.toHexString();
+  }
   if (m.op === 'plan' || m.op === 'cancel-plan') {
     await storePlan(c, session, periodId, key, now, m);
     return;
@@ -1088,6 +1109,7 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
     category = group!._id;
   }
   const outgoing = line.kind === 'expense' || line.kind === 'transfer';
+  const highlighted = line.kind === 'expense' && (line.highlighted ?? (current?.highlighted === true));
   const fields = {
     occurred_on: line.date,
     kind: line.kind,
@@ -1098,6 +1120,7 @@ async function apply(c: Store, session: ClientSession, { period, key, change: m 
     category_id: category,
     savings_id: saving,
     plan_id: line.kind === 'expense' ? current?.plan_id : undefined,
+    highlighted: highlighted ? true : undefined,
     note: line.note,
   };
   return storeEntry(c, session, periodId, key, now, fields, current);

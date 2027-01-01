@@ -155,6 +155,25 @@ test(
     await page.keyboard.press('Escape');
     assert.equal(await row(1).inputValue(), '35.000');
     assert.equal(await page.locator('.spent dd').innerText(), '115.000 đ');
+    const expenseRow = page.locator('.saved-row').filter({
+      has: page.locator('[data-field=title][value="Ăn sáng 2"]'),
+    });
+    const highlight = (scope) => scope.getByRole('button', { name: 'Đánh dấu nổi bật', exact: true });
+    await highlight(expenseRow).click();
+    await expenseRow.and(page.locator('[data-highlighted=true]')).waitFor();
+    assert.deepEqual(await expenseRow.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished));
+      const fields = [...el.querySelectorAll('[data-field]')];
+      return {
+        background: getComputedStyle(el).backgroundColor,
+        darkAndBold: fields.every((field) => {
+          const style = getComputedStyle(field);
+          return style.color === 'rgb(28, 41, 38)' && style.fontWeight === '700';
+        }),
+      };
+    }), { background: 'rgb(255, 226, 223)', darkAndBold: true });
+    assert.equal(await page.locator('.spent dd').innerText(), '115.000 đ');
+    assert.equal(await count(), 4);
     for (const width of [360, 375, 768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 820 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
@@ -193,10 +212,25 @@ test(
     assert.equal(await journal.getByRole('button').count(), 1);
     await click('Tất cả');
     await click('Lọc giao dịch');
-    await journal.getByRole('button', { name: /Ăn sáng 2/ }).click();
+    const highlightedExpense = journal.getByRole('button', { name: /Ăn sáng 2.*Nổi bật/ });
+    assert.deepEqual(await highlightedExpense.evaluate((el) => {
+      const text = [el, ...el.querySelectorAll('b, small')];
+      return {
+        background: getComputedStyle(el).backgroundColor,
+        darkAndBold: text.every((item) => {
+          const style = getComputedStyle(item);
+          return style.color === 'rgb(28, 41, 38)' && style.fontWeight === '700';
+        }),
+      };
+    }), { background: 'rgb(255, 226, 223)', darkAndBold: true });
+    await highlightedExpense.click();
     assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Ăn sáng 2');
     const mobileEntry = page.getByRole('dialog', { name: 'Giao dịch', exact: true });
-    await mobileEntry.getByRole('button', { name: 'Đóng', exact: true }).click();
+    assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'true');
+    await highlight(mobileEntry).click();
+    await mobileEntry.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+    await mobileEntry.waitFor({ state: 'hidden' });
+    assert.equal(await journal.getByRole('button', { name: /Ăn sáng 2/ }).getAttribute('data-highlighted'), null);
     await click('Thêm giao dịch');
     const entrySheet = page.locator('.mobile-entry-sheet[open]');
     const bottomSheetFits = () => page.waitForFunction(() => {
@@ -240,21 +274,25 @@ test(
     const mobileAccount = await cell('account', 'dialog[open]').inputValue();
     await cell('title', 'dialog[open]').fill('Cà phê');
     await cell('amount', 'dialog[open]').fill('20000');
+    await highlight(mobileEntry).click();
     const mobileAmountBeforeRetry = await cell('amount', 'dialog[open]').inputValue();
     await page.route(url, (r) => r.abort('failed'), { times: 1 });
     await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
     await mobileEntry.getByRole('alert').waitFor();
     assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Cà phê');
     assert.equal(await cell('amount', 'dialog[open]').inputValue(), mobileAmountBeforeRetry);
+    assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'true');
     await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
     await mobileEntry.waitFor({ state: 'hidden' });
-    await journal.getByRole('button', { name: /Cà phê/ }).waitFor();
+    const markedCoffee = journal.getByRole('button', { name: /Cà phê.*Nổi bật/ });
+    await markedCoffee.waitFor();
     assert.equal(await count(), 5);
     await click('Thêm giao dịch');
     assert.equal(await cell('date', 'dialog[open]').inputValue(), mobileDate);
     assert.equal(await cell('account', 'dialog[open]').inputValue(), mobileAccount);
     assert.equal(await cell('title', 'dialog[open]').inputValue(), '');
     assert.equal(await cell('amount', 'dialog[open]').inputValue(), '');
+    assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'false');
 
     await cell('title', 'dialog[open]').fill('Bản nháp khi vuốt');
     const touch = await page.context().newCDPSession(page);
@@ -290,6 +328,7 @@ test(
       starts_on: '2000-01-01', ends_on: '2000-01-31',
     });
     await page.reload();
+    await markedCoffee.waitFor();
     const monthPicker = page.locator('.period-picker summary');
     const activeMonth = (await monthPicker.innerText()).trim();
     await monthPicker.click();

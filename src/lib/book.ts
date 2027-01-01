@@ -33,6 +33,7 @@ export type Line = {
   group: string;
   note: string;
   savings?: string;
+  highlighted?: boolean;
 };
 export type Row = Omit<Line, 'amount' | 'kind'> & {
   id: string;
@@ -135,9 +136,10 @@ export type Change =
       note: string;
     }
   | { op: 'void'; id: string; revision: number }
+  | { op: 'highlight-expense'; id: string; revision: number; highlighted: boolean }
   | { op: 'save'; id?: string; revision?: number; line: Line };
 export type Request = { period: string; key: string; change: Change };
-export type Field = Exclude<keyof Line, 'savings'>;
+export type Field = Exclude<keyof Line, 'savings' | 'highlighted'>;
 export class InputError extends Error {
   constructor(
     message: string,
@@ -159,6 +161,8 @@ export function parseLine(line: Line) {
   if (!amount || amount <= 0)
     throw new InputError('Số tiền phải là số nguyên lớn hơn 0 đ.', 'amount');
   if (!Object.hasOwn(kinds, line.kind)) throw new InputError('Chọn loại giao dịch.', 'kind');
+  if (line.highlighted !== undefined && typeof line.highlighted !== 'boolean')
+    throw new InputError('Dấu nổi bật không hợp lệ.');
   if (!line.account) throw new InputError('Chọn tài khoản.', 'account');
   if (line.kind === 'transfer' && (!line.destination || line.account === line.destination))
     throw new InputError('Chọn tài khoản nhận khác tài khoản nguồn.', 'destination');

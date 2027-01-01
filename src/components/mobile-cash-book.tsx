@@ -124,12 +124,19 @@ export function MobileJournal({ days, today, names, planNames, showDailyExpense,
             <ul>
               {rows.map((row) => {
                 const Icon = rowIcon(row);
+                const highlighted = row.kind === 'expense' && row.highlighted;
                 const planName = row.plan ? planNames.get(row.plan) : undefined;
-                const detail = [row.group || transactionLabels[row.kind], names.get(row.account), planName && `Dự tính: ${planName}`]
+                const detail = [highlighted && 'Nổi bật', row.group || transactionLabels[row.kind], names.get(row.account), planName && `Dự tính: ${planName}`]
                   .filter(Boolean).join(' · ');
                 return (
                   <li key={row.id}>
-                    <button type="button" className="phone-line" onClick={() => onEdit(row)} disabled={pending}>
+                    <button
+                      type="button"
+                      className="phone-line"
+                      data-highlighted={highlighted ? true : undefined}
+                      onClick={() => onEdit(row)}
+                      disabled={pending}
+                    >
                       <span className="mobile-journal-icon"><Icon size={20} aria-hidden="true" /></span>
                       <span className="mobile-journal-entry">
                         {row.title}
