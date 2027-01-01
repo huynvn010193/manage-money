@@ -17,7 +17,7 @@ import {
   type Request,
   type Row,
 } from './book';
-import { dateValid, vietnamDate, openingBalance } from './period';
+import { dateValid, vietnamDate, openingBalance, parseDateInput } from './period';
 import type { Period } from './ledger';
 import { latestReconciliation, recordReconciliation, type MeasurementDoc } from './report-store';
 
@@ -60,6 +60,7 @@ export type PlannedExpense = Stamp & {
   type: 'planned_expense';
   period_id: ObjectId;
   title: string;
+  planned_on?: string;
   planned_amount: Long;
   note: string;
   request_id: string;
@@ -337,6 +338,7 @@ export async function loadBook(period: WithId<Period>, session: ClientSession): 
     plans: plans.map((plan) => ({
       id: plan._id.toHexString(),
       title: plan.title,
+      date: plan.planned_on,
       amount: Number(plan.planned_amount),
       note: plan.note ?? '',
       revision: plan.revision,
@@ -759,16 +761,27 @@ async function storePlan(
   if (!title || title.length > 120) throw new InputError('Nhập tên dự tính từ 1 đến 120 ký tự.');
   const note = change.note.trim();
   if (note.length > 500) throw new InputError('Ghi chú tối đa 500 ký tự.');
+  if (change.date !== undefined && typeof change.date !== 'string')
+    throw new InputError('Nhập ngày dự tính hợp lệ theo dạng dd/mm/yyyy.', 'date');
+  const dateInput = change.date?.trim();
+  const date = dateInput ? parseDateInput(dateInput) : null;
+  if (dateInput && !date)
+    throw new InputError('Nhập ngày dự tính hợp lệ theo dạng dd/mm/yyyy.', 'date');
   const fields = {
     title,
     note,
+    ...(date ? { planned_on: date } : {}),
     planned_amount: principalAmount(change.amount),
     ...stamp,
   };
   if (current) {
     await c.updateOne(
       { ...filter, _id: current._id },
-      { $set: fields, $inc: { revision: 1 } },
+      {
+        $set: fields,
+        ...(dateInput === '' ? { $unset: { planned_on: '' } } : {}),
+        $inc: { revision: 1 },
+      },
       { session },
     );
     return;

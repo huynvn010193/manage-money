@@ -1,4 +1,4 @@
-import { dateValid, openingBalance } from './period';
+import { dateValid, nextDay, openingBalance } from './period';
 import type { Measurement, ReconcileInput } from './report';
 
 export const kinds = { expense: 'Chi', income: 'Thu', transfer: 'Chuyển', interest: 'Tiền lãi' };
@@ -81,6 +81,7 @@ export type Debt = {
 export type Plan = {
   id: string;
   title: string;
+  date?: string;
   amount: number;
   note: string;
   revision: number;
@@ -112,7 +113,15 @@ export type Change =
   | ({ op: 'delete-account' } & Omit<AccountDeletion, 'name'>)
   | { op: 'opening'; value: string }
   | ({ op: 'reconcile' } & ReconcileInput)
-  | { op: 'plan'; id?: string; revision?: number; title: string; amount: string; note: string }
+  | {
+      op: 'plan';
+      id?: string;
+      revision?: number;
+      title: string;
+      date?: string;
+      amount: string;
+      note: string;
+    }
   | { op: 'cancel-plan'; id: string; revision: number }
   | { op: 'link-plan'; id: string; revision: number; plan: string | null }
   | {
@@ -214,6 +223,13 @@ export function summarizePlans(plans: Plan[], entries: Row[]) {
   );
   return { items, totals, unlinked: linked.get(undefined) ?? [] };
 }
+
+export function planReminders(items: BookPage['planView']['items'], today: string) {
+  const date = nextDay(today);
+  const plans = items.filter((item) => item.date === date && item.remaining > 0);
+  return { date, plans };
+}
+
 export function blank(
   date: string,
   account: string,

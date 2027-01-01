@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { blank, summarize, summarizePlans, type Book, type Change } from '../src/lib/book';
+import { blank, planReminders, summarize, summarizePlans, type Book, type Change } from '../src/lib/book';
 import { changeBook } from '../src/lib/book-store';
 import { database } from '../src/lib/db';
 import { openPeriod, readLedger } from '../src/lib/ledger';
@@ -14,6 +14,33 @@ function available(book: Book) {
     book.opening! + income - expense - summarizePlans(book.plans, book.entries).totals.remaining
   );
 }
+
+test('Nhắc dự tính còn phải chi trước một ngày theo giờ Việt Nam', () => {
+  const draft = { title: 'Tiền điện', amount: 800_000, note: '', revision: 0 };
+  const plans = [
+    { ...draft, id: 'due', date: '2027-01-01' },
+    { ...draft, id: 'partial', date: '2027-01-01' },
+    { ...draft, id: 'paid', date: '2027-01-01' },
+    { ...draft, id: 'today', date: '2026-12-31' },
+    { ...draft, id: 'later', date: '2027-01-02' },
+    { ...draft, id: 'undated' },
+  ];
+  const entry = { ...blank('2026-12-31', 'cash'), period: 'period', revision: 0 };
+  const { items } = summarizePlans(plans, [
+    { ...entry, id: 'part-payment', amount: 300_000, plan: 'partial' },
+    { ...entry, id: 'full-payment', amount: 800_000, plan: 'paid' },
+  ]);
+
+  const beforeMidnight = planReminders(items, vietnamDate(new Date('2026-12-31T16:59:59Z')));
+  assert.equal(beforeMidnight.date, '2027-01-01');
+  assert.deepEqual(beforeMidnight.plans.map(({ id, remaining }) => [id, remaining]), [
+    ['due', 800_000],
+    ['partial', 500_000],
+  ]);
+  const afterMidnight = planReminders(items, vietnamDate(new Date('2026-12-31T17:00:00Z')));
+  assert.equal(afterMidnight.date, '2027-01-02');
+  assert.deepEqual(afterMidnight.plans.map(({ id }) => id), ['later']);
+});
 
 test('Dự tính theo kỳ: nhiều lần chi, chi vượt, đổi liên kết và hủy giao dịch', async (t) => {
   const replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -42,10 +69,13 @@ test('Dự tính theo kỳ: nhiều lần chi, chi vượt, đổi liên kết v
   });
   const draft = { op: 'plan', title: 'Điện', amount: '800.000', note: 'Hóa đơn theo kỳ' } as const;
   await assert.rejects(write({ ...draft, amount: '0' }));
+  await assert.rejects(write({ ...draft, date: '31/02/2027' }), /ngày dự tính hợp lệ/);
   const planRequest = randomUUID();
-  const [created] = await Promise.all([write(draft, planRequest), write(draft, planRequest)]);
+  const datedDraft = { ...draft, date: '15/01/2027' };
+  const [created] = await Promise.all([write(datedDraft, planRequest), write(datedDraft, planRequest)]);
   const [plan] = created.plans;
   assert.equal(created.plans.length, 1);
+  assert.equal(plan.date, '2027-01-15');
   assert.equal(created.accounts[0].balance, 2_000_000);
   assert.equal(available(created), 1_200_000);
 
@@ -68,6 +98,7 @@ test('Dự tính theo kỳ: nhiều lần chi, chi vượt, đổi liên kết v
     /Gỡ liên kết/,
   );
   const refreshed = (await readLedger())!.book;
+  assert.equal(refreshed.plans[0].date, '2027-01-15');
   assert.equal(refreshed.entries[0].plan, plan.id);
   assert.equal(refreshed.entries[0].revision, a.revision + 1);
   const voided = await write({ op: 'void', id: a.id, revision: refreshed.entries[0].revision });
@@ -77,6 +108,7 @@ test('Dự tính theo kỳ: nhiều lần chi, chi vượt, đổi liên kết v
 
   const separate = await write({ ...draft, title: 'Nước', amount: '200000' });
   const otherPlan = separate.plans.find((item) => item.id !== plan.id)!;
+  assert.equal(otherPlan.date, undefined);
   const firstPaid = await write({ op: 'save', line: { ...expense, title: 'Chi lần một' } });
   const b = firstPaid.entries[0];
   await write({ op: 'link-plan', id: b.id, revision: b.revision, plan: plan.id });
@@ -104,8 +136,18 @@ test('Dự tính theo kỳ: nhiều lần chi, chi vượt, đổi liên kết v
   assert.equal(summarizePlans(edited.plans, edited.entries).totals.remaining, 300_000);
   const updated = await write({ ...draft, id: plan.id, revision: plan.revision, amount: '900000' });
   const changed = updated.plans.find((item) => item.id === plan.id)!;
+  assert.equal(changed.date, '2027-01-15');
   assert.equal(summarizePlans(updated.plans, updated.entries).totals.remaining, 400_000);
   await assert.rejects(write({ ...draft, id: plan.id, revision: plan.revision }), /đã thay đổi/);
+
+  const editDate = { ...draft, id: changed.id, revision: changed.revision, amount: '900000' };
+  const moved = await write({ ...editDate, date: '18022027' });
+  const movedPlan = moved.plans.find((item) => item.id === plan.id)!;
+  assert.equal(movedPlan.date, '2027-02-18');
+  const cleared = await write({ ...editDate, revision: movedPlan.revision, date: '' });
+  const clearedPlan = cleared.plans.find((item) => item.id === plan.id)!;
+  assert.equal(clearedPlan.date, undefined);
+  assert.equal(available(cleared), available(updated));
 
   const outside = await write({
     op: 'save',
@@ -124,7 +166,7 @@ test('Dự tính theo kỳ: nhiều lần chi, chi vượt, đổi liên kết v
   const paidRows = receive.entries.filter((entry) => entry.plan === plan.id);
   for (const row of paidRows)
     await write({ op: 'link-plan', id: row.id, revision: row.revision, plan: null });
-  const cancelled = await write({ op: 'cancel-plan', id: plan.id, revision: changed.revision });
+  const cancelled = await write({ op: 'cancel-plan', id: plan.id, revision: clearedPlan.revision });
   assert.equal(cancelled.plans.length, 1);
   assert.equal(cancelled.plans[0].id, otherPlan.id);
   assert.equal(summarize(cancelled.entries).expense, 750_000);

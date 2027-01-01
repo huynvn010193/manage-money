@@ -5,6 +5,7 @@ import { ArrowLeft, ClipboardList, Ellipsis, Link2, Pencil, Plus, Trash2, Unlink
 import { DropdownMenu } from 'radix-ui';
 import type { BookPage, Change, Row } from '@/lib/book';
 import { dateLabel, formatVndInput, vnd } from '@/lib/period';
+import { DateInput } from './date-input';
 import { Button } from './ui/button';
 import { ResponsiveDialog } from './ui/responsive-dialog';
 import { useSheetConfirmation } from './ui/use-sheet-confirmation';
@@ -58,6 +59,21 @@ function Totals({ values }: { values: Array<[string, number]> }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+function PlanDates({ label, dates }: { label: string; dates: string[] }) {
+  const uniqueDates = [...new Set(dates)];
+
+  return (
+    <div className="mt-1 text-xs font-normal text-muted-foreground">
+      <span className="sr-only">{label}{' '}</span>
+      {uniqueDates.length ? uniqueDates.map((date) => (
+        <time key={date} dateTime={date} className="block whitespace-nowrap">
+          {dateLabel(date)}
+        </time>
+      )) : <span>—</span>}
+    </div>
   );
 }
 
@@ -275,10 +291,12 @@ export function PlannedExpenses({ openRef, book, month, liquid, pending, error, 
                           )}
                         </TableHead>
                         <TableCell className="plan-amount">
-                          {item.amount.toLocaleString('vi-VN')}
+                          <span>{item.amount.toLocaleString('vi-VN')}</span>
+                          <PlanDates label="Ngày dự tính" dates={item.date ? [item.date] : []} />
                         </TableCell>
                         <TableCell className="plan-amount">
-                          {item.paid.toLocaleString('vi-VN')}
+                          <span>{item.paid.toLocaleString('vi-VN')}</span>
+                          <PlanDates label="Ngày đã chi" dates={item.entries.map((entry) => entry.date)} />
                         </TableCell>
                         <TableCell className="plan-amount font-semibold">
                           {item.remaining.toLocaleString('vi-VN')}
@@ -365,6 +383,7 @@ export function PlannedExpenses({ openRef, book, month, liquid, pending, error, 
                 id: plan?.id,
                 revision: plan?.revision,
                 title: text(form, 'title'),
+                date: text(form, 'date'),
                 amount: text(form, 'amount'),
                 note: text(form, 'note'),
               })
@@ -392,6 +411,7 @@ export function PlannedExpenses({ openRef, book, month, liquid, pending, error, 
                 required
               />
             </label>
+            <DateInput label="Ngày dự tính (tùy chọn)" name="date" defaultValue={plan?.date} />
             <label>
               Ghi chú
               <input name="note" placeholder="Tùy chọn" maxLength={500} defaultValue={plan?.note} />

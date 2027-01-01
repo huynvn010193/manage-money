@@ -440,6 +440,7 @@ test(
     await page.setViewportSize({ width: 375, height: 710 });
     await click('Thêm giao dịch');
     await bottomSheetFits();
+    await mobileField('date').fill(date);
     await mobileField('title').fill('Mua đồ gia dụng');
     await mobileField('amount').fill('1234567890');
     await mobileField('group').fill('Đồ gia dụng');
@@ -466,8 +467,12 @@ test(
 
     const planDialog = page.locator('.plan-dialog[open]');
     const planAmount = planDialog.getByLabel('Số tiền dự tính (đ)');
+    const planDate = planDialog.getByLabel('Ngày dự tính (tùy chọn)');
     const planTable = planDialog.getByRole('table', { name: 'Các khoản dự tính' });
     const planRow = planTable.getByRole('row').filter({ hasText: 'Tiền điện thử' });
+    const cells = planRow.getByRole('cell');
+    const planned = cells.nth(0);
+    const paid = cells.nth(1);
     const openPlanMenu = () =>
       planRow.getByRole('button', { name: 'Thao tác Tiền điện thử' }).press('Enter');
     const readPlan = () => c.findOne({ type: 'planned_expense', title: 'Tiền điện thử' });
@@ -479,46 +484,179 @@ test(
     await planDialog.getByLabel('Tên dự tính').fill('Tiền điện thử');
     await planAmount.pressSequentially('100000');
     assert.equal(await planAmount.inputValue(), '100.000');
+    await planDate.fill('31/02/2027');
+    await click('Lưu dự tính');
+    assert.equal(await planDate.evaluate((input) => input.validity.valid), false);
+    assert.equal(await readPlan(), null);
+    await planDate.fill('15012027');
+    assert.equal(await planDate.inputValue(), '15/01/2027');
     await click('Lưu dự tính');
     await planRow.waitFor();
-    assert.deepEqual(await planRow.getByRole('cell').allTextContents(), [
-      '100.000', '0', '100.000', '',
-    ]);
-    assert.equal(Number((await readPlan()).planned_amount), 100000);
+    await planned.getByText('100.000', { exact: true }).waitFor();
+    await paid.getByText('0', { exact: true }).waitFor();
+    assert.equal(await cells.nth(2).innerText(), '100.000');
+    const createdPlan = await readPlan();
+    assert.equal(Number(createdPlan.planned_amount), 100000);
+    assert.equal(createdPlan.planned_on, '2027-01-15');
+    const firstPlannedDate = planned.getByText('15/01/2027', { exact: true });
+    assert.equal(await firstPlannedDate.getAttribute('datetime'), '2027-01-15');
+    await paid.getByText('—', { exact: true }).waitFor();
 
     await page.setViewportSize({ width: 375, height: 710 });
     await openPlanMenu();
     await planDialog.getByRole('menuitem', { name: 'Sửa dự tính' }).click();
     assert.equal(await planAmount.inputValue(), '100.000');
+    assert.equal(await planDate.inputValue(), '15/01/2027');
+    for (const width of [360, 375, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 710 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok(await planDialog.evaluate((dialog) => dialog.scrollWidth === dialog.clientWidth));
+    }
+    await page.setViewportSize({ width: 375, height: 710 });
+    const todayIso = date.split('/').reverse().join('-');
+    const nextDate = new Date(todayIso);
+    nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+    const tomorrow = nextDate.toISOString().slice(0, 10);
+    const tomorrowLabel = tomorrow.split('-').reverse().join('/');
+    await planDialog.locator('input[type="date"]').fill(tomorrow);
+    assert.equal(await planDate.inputValue(), tomorrowLabel);
     await planAmount.press('Home');
     await planAmount.press('ArrowRight');
     await planAmount.pressSequentially('2');
     assert.equal(await planAmount.inputValue(), '1.200.000');
     assert.equal(await planAmount.evaluate((input) => input.selectionStart), 3);
+    await page.route(page.url(), (route) => route.abort('failed'), { times: 1 });
+    await click('Lưu dự tính');
+    await planDialog.getByRole('alert').waitFor();
+    assert.equal(await planDate.inputValue(), tomorrowLabel);
     await click('Lưu dự tính');
     await planRow.waitFor();
     assert.equal(Number((await readPlan()).planned_amount), 1200000);
+    assert.equal((await readPlan()).planned_on, tomorrow);
+    await planned.getByText(tomorrowLabel, { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
     assert.ok(await planTable.evaluate((table) => table.scrollWidth === table.clientWidth));
 
-    await openPlanMenu();
-    await planDialog.getByRole('menuitem', { name: 'Liên kết khoản chi' }).click();
-    const expensePicker = planDialog.getByLabel('Khoản chi thực tế');
-    const linkedExpense = expensePicker.getByRole('option', { name: /Mua đồ gia dụng/ });
-    await expensePicker.selectOption({ value: await linkedExpense.getAttribute('value') });
-    await click('Lưu liên kết');
+    const closePlans = () => planDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+    const bell = page.getByRole('button', { name: /^Thông báo dự tính chi/ });
+    const emptyBell = page.getByRole('button', { name: 'Thông báo dự tính chi', exact: true });
+    const reminder = page.getByRole('dialog', { name: 'Nhắc dự tính chi', exact: true });
+    const showPlans = async () => {
+      await bell.click();
+      await reminder.getByRole('button', { name: 'Xem dự tính', exact: true }).click();
+    };
+    await closePlans();
+    assert.equal(await bell.getAttribute('aria-label'), 'Thông báo dự tính chi, 1 lời nhắc');
+    await bell.getByText('1', { exact: true }).waitFor();
+    await reminder.waitFor({ state: 'hidden' });
+    const toolbar = page.locator('.toolbar');
+    const closedToolbar = await toolbar.boundingBox();
+    await bell.press('Enter');
+    await reminder.getByText('Tiền điện thử', { exact: true }).waitFor();
+    await reminder.getByText('Còn 1.200.000 đ', { exact: true }).waitFor();
+    assert.equal(await reminder.locator('time').innerText(), tomorrowLabel);
+    assert.deepEqual(await toolbar.boundingBox(), closedToolbar);
+    for (const width of [360, 375, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 710 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok(await reminder.evaluate((element) => element.scrollWidth === element.clientWidth));
+      const bounds = await reminder.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+    }
+
+    const nextMidnight = new Date(tomorrow + 'T00:00:00+07:00');
+    await page.clock.setFixedTime(nextMidnight);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await emptyBell.waitFor();
+    await reminder.getByText('Chưa có lời nhắc.', { exact: true }).waitFor();
+    await page.clock.setFixedTime(new Date(nextMidnight.getTime() - 1));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await reminder.getByText('Tiền điện thử', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await reminder.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Thông báo dự tính chi'));
+
+    await tools.press('Enter');
+    assert.equal(await tools.getAttribute('aria-expanded'), 'false');
+    await showPlans();
+    await planRow.waitFor();
+    await closePlans();
+    assert.ok(await focused(bell));
+    await page.setViewportSize({ width: 375, height: 710 });
+    await bell.click();
+    await reminder.waitFor();
+    await page.getByRole('heading', { name: 'Sổ thu chi', exact: true }).click();
+    await reminder.waitFor({ state: 'hidden' });
+    await showPlans();
+    await expectMobileSheet(planDialog);
+
+    async function linkExpense(expenseId) {
+      await openPlanMenu();
+      await planDialog.getByRole('menuitem', { name: 'Liên kết khoản chi' }).click();
+      await planDialog.getByLabel('Khoản chi thực tế').selectOption(expenseId.toHexString());
+      await click('Lưu liên kết');
+    }
+
+    const appliance = await c.findOne({ type: 'transaction', description: 'Mua đồ gia dụng' });
+    await linkExpense(appliance._id);
     await planRow.getByText('Vượt 1.233.367.890 đ').waitFor();
-    await page.setViewportSize({ width: 360, height: 710 });
-    const linkedAmount = planRow.getByRole('cell', { name: '1.234.567.890', exact: true });
+    await closePlans();
+    await emptyBell.waitFor();
+    await phoneShortcuts.getByRole('button', { name: 'Dự tính', exact: true }).click();
+    const paidDate = paid.getByText(date, { exact: true });
+    await paidDate.waitFor();
+
+    const coffee = await c.findOne({ type: 'transaction', description: 'Cà phê', voided_at: null });
+    const sameDayExpense = await c.findOne({
+      type: 'transaction', kind: 'expense', voided_at: null, occurred_on: appliance.occurred_on,
+      _id: { $nin: [appliance._id, coffee._id] },
+    });
+    await linkExpense(sameDayExpense._id);
+    await planRow.getByText('2 khoản chi đã liên kết', { exact: true }).waitFor();
+    await paidDate.waitFor();
+
+    await c.updateOne({ _id: coffee._id }, { $set: { occurred_on: yesterday } });
+    await linkExpense(coffee._id);
+    await paid.getByText(yesterdayLabel, { exact: true }).waitFor();
+    assert.deepEqual(await paid.locator('time').allTextContents(), [date, yesterdayLabel]);
+    const totalPaid = Number(appliance.amount) + Number(sameDayExpense.amount) + Number(coffee.amount);
+    const linkedAmount = paid.getByText(totalPaid.toLocaleString('vi-VN'), { exact: true });
+    for (const width of [1440, 1280, 1024, 768, 375, 360]) {
+      await page.setViewportSize({ width, height: 710 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok(await planTable.evaluate((table) => table.scrollWidth === table.clientWidth));
+      for (const cell of [planned, paid]) {
+        assert.ok(await cell.evaluate((element) => {
+          const amount = element.firstElementChild.getBoundingClientRect();
+          return Array.from(element.querySelectorAll('time')).every((time) => (
+            time.getBoundingClientRect().top >= amount.bottom
+          ));
+        }));
+      }
+    }
+    assert.equal(await planRow.locator('details').getAttribute('open'), null);
     assert.equal(await linkedAmount.evaluate((cell) => {
       const range = document.createRange();
       range.selectNodeContents(cell);
       return range.getClientRects().length;
     }), 1);
-    await planRow.getByText('1 khoản chi đã liên kết', { exact: true }).click();
+    await planRow.getByText('3 khoản chi đã liên kết', { exact: true }).click();
+    await planRow.getByRole('button', { name: 'Gỡ liên kết Cà phê' }).click();
+    await paidDate.waitFor();
+    await c.updateOne({ _id: coffee._id }, { $set: { occurred_on: coffee.occurred_on } });
+    await planRow.getByRole('button', { name: 'Gỡ liên kết ' + sameDayExpense.description }).click();
     await planRow.getByRole('button', { name: 'Gỡ liên kết Mua đồ gia dụng' }).click();
-    await planRow.getByText('1 khoản chi đã liên kết', { exact: true }).waitFor({ state: 'hidden' });
+    await paid.getByText('—', { exact: true }).waitFor();
     assert.equal(await count(), 5);
+    await closePlans();
+    assert.equal(await bell.getAttribute('aria-label'), 'Thông báo dự tính chi, 1 lời nhắc');
+    await showPlans();
+    await openPlanMenu();
+    await planDialog.getByRole('menuitem', { name: 'Sửa dự tính' }).click();
+    await planDate.clear();
+    await click('Lưu dự tính');
+    await planned.getByText('—', { exact: true }).waitFor();
+
     await openPlanMenu();
     await planDialog.getByRole('menuitem', { name: 'Hủy dự tính' }).click();
     const planConfirmation = page.getByRole('dialog', { name: 'Xác nhận', exact: true });
@@ -529,7 +667,10 @@ test(
     await planDialog.getByRole('menuitem', { name: 'Hủy dự tính' }).click();
     await planConfirmation.getByRole('button', { name: 'Hủy dự tính', exact: true }).click();
     await planDialog.getByText('Kỳ này chưa có khoản dự tính.', { exact: true }).waitFor();
-    await planDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await closePlans();
+    await emptyBell.waitFor();
+    await reminder.waitFor({ state: 'hidden' });
+    await page.clock.setFixedTime(new Date());
 
     await page.setViewportSize({ width: 1440, height: 820 });
     const lockedSavings = page.getByRole('button', { name: 'Tiết kiệm Đang khóa' });

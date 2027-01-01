@@ -25,7 +25,9 @@ import { useSheetConfirmation } from './ui/use-sheet-confirmation';
 import { Table, TableBody, TableRow, TableHead, TableCell, TableHeader } from './ui/table';
 import { EntryFields, fields, labels } from './entry-fields';
 import { Accounts, Opening } from './book-forms';
+import { BookToolbar } from './book-toolbar';
 import { Finance, type FinanceView } from './finance';
+import { PlanReminder } from './plan-reminder';
 import { PlannedExpenses } from './planned-expenses';
 import { Reconciliation } from './reconciliation';
 import { PeriodReports } from './period-reports';
@@ -38,10 +40,12 @@ type Props = {
   period: string;
   month: string;
   today: string;
+  isOpen: boolean;
   start: string;
   end?: string;
   filter: '' | 'income' | 'expense';
-  mobileActions?: ReactNode;
+  periodPicker: ReactNode;
+  periodActions?: ReactNode;
 };
 function subscribeMobile(onChange: () => void) {
   const query = window.matchMedia(mobileDialogQuery);
@@ -72,7 +76,7 @@ const NEW = 'new';
 type Focus = { id: string; field: Field };
 type Edit = { line: Line; revision: number };
 
-export function CashBook({ initial, period, month, today, start, end, filter, mobileActions }: Props) {
+export function CashBook({ initial, period, month, today, isOpen, start, end, filter, periodPicker, periodActions }: Props) {
   const { confirm, confirmation } = useSheetConfirmation();
   const [book, setBook] = useState(initial);
   const [serverBook, setServerBook] = useState(initial);
@@ -448,6 +452,21 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   }
   return (
     <>
+      <BookToolbar>
+        {periodPicker}
+        {isOpen && (
+          <PlanReminder
+            items={book.planView.items}
+            initialDate={today}
+            pending={pending}
+            onOpen={() => {
+              if (!isPhone) setToolsOpen(true);
+              plansDialog.current?.();
+            }}
+          />
+        )}
+        {periodActions && <div className="desktop-only flex items-center gap-3">{periodActions}</div>}
+      </BookToolbar>
       <MobileOverview
         balance={end ? liquid : currentBalance}
         closed={!!end}
@@ -758,7 +777,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
           }}>
             <LockKeyhole aria-hidden="true" /> Tiết kiệm
           </Button>
-          {mobileActions}
+          {periodActions}
         </div>
         <dl className="plan-numbers mt-4">
           {[summary[0], summary[3], summary[4], summary[5]].map(([label, value]) => (

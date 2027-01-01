@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { BookOpen, CalendarDays, Database, RefreshCw, NotebookPen } from 'lucide-react';
+import { BookToolbar } from '@/components/book-toolbar';
 import { CashBook } from '@/components/cash-book';
 import { ExportExcelButton } from '@/components/export-excel-button';
 import { PeriodForm } from '@/components/period-form';
@@ -20,6 +21,30 @@ export default async function Home({
   const filter = loai === 'income' || loai === 'expense' ? loai : '';
   const result = await readLedger(ky).catch(() => undefined);
   const month = result?.selected.month_label ?? vietnamDate().slice(0, 7);
+  const periodPicker = (
+    <details key={month} className="period-picker relative">
+      <summary className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-white px-3 py-2">
+        <CalendarDays size={17} />
+        <span><span className={result ? 'desktop-only' : undefined}>Tháng </span>{month.split('-').reverse().join('/')}</span>
+      </summary>
+      <div className="period-options absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-white p-1 shadow-sm">
+        {result ? (
+          result.periods.map((period) => (
+            <Link
+              className="block p-2 hover:bg-muted"
+              key={period.month_label}
+              href={'/?ky=' + period.month_label}
+            >
+              {period.month_label.split('-').reverse().join('/')}{' '}
+              {period.status === 'open' ? '· Đang mở' : ''}
+            </Link>
+          ))
+        ) : (
+          <p className="p-2">Chưa có kỳ</p>
+        )}
+      </div>
+    </details>
+  );
   const periodActions = result && (
     <>
       <ExportExcelButton key={month} period={result.selected._id.toHexString()} month={month} />
@@ -41,34 +66,7 @@ export default async function Home({
         </div>
       </header>
       <main id="so-thu-chi" className={result ? 'wrap mobile-book-page' : 'wrap'}>
-        <div className="toolbar flex flex-wrap items-center justify-between gap-3">
-          <h1>Sổ thu chi</h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <details key={month} className="period-picker relative">
-              <summary className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-white px-3 py-2">
-                <CalendarDays size={17} />
-                <span><span className={result ? 'desktop-only' : undefined}>Tháng </span>{month.split('-').reverse().join('/')}</span>
-              </summary>
-              <div className="period-options absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-white p-1 shadow-sm">
-                {result ? (
-                  result.periods.map((period) => (
-                    <Link
-                      className="block p-2 hover:bg-muted"
-                      key={period.month_label}
-                      href={'/?ky=' + period.month_label}
-                    >
-                      {period.month_label.split('-').reverse().join('/')}{' '}
-                      {period.status === 'open' ? '· Đang mở' : ''}
-                    </Link>
-                  ))
-                ) : (
-                  <p className="p-2">Chưa có kỳ</p>
-                )}
-              </div>
-            </details>
-            {periodActions && <div className="desktop-only flex items-center gap-3">{periodActions}</div>}
-          </div>
-        </div>
+        {!result && <BookToolbar>{periodPicker}</BookToolbar>}
         {result === undefined ? (
           <section className="empty" role="alert">
             <h2>Chưa đọc được sổ thu chi</h2>
@@ -87,10 +85,12 @@ export default async function Home({
                 period={result.selected._id.toHexString()}
                 month={month}
                 today={vietnamDate()}
+                isOpen={result.isOpen}
                 start={result.selected.starts_on}
                 end={result.selected.ends_on}
                 filter={filter}
-                mobileActions={periodActions}
+                periodPicker={periodPicker}
+                periodActions={periodActions}
               />
             ) : (
               <section className="ledger empty">

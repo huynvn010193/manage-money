@@ -12,6 +12,12 @@ export function nextMonth(label: string) {
   return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
 }
 
+export function nextDay(isoDate: string) {
+  const date = new Date(isoDate);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function dateValid(value: string) {
