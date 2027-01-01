@@ -225,16 +225,18 @@ test(
     }), { background: 'rgb(255, 226, 223)', darkAndBold: true });
     await highlightedExpense.click();
     assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Ăn sáng 2');
-    const mobileEntry = page.getByRole('dialog', { name: 'Giao dịch', exact: true });
-    assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'true');
-    await highlight(mobileEntry).click();
-    await mobileEntry.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
-    await mobileEntry.waitFor({ state: 'hidden' });
+    const mobileEdit = page.getByRole('dialog', { name: 'Giao dịch', exact: true });
+    assert.equal(await highlight(mobileEdit).getAttribute('aria-pressed'), 'true');
+    await highlight(mobileEdit).click();
+    await mobileEdit.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+    await mobileEdit.waitFor({ state: 'hidden' });
     assert.equal(await journal.getByRole('button', { name: /Ăn sáng 2/ }).getAttribute('data-highlighted'), null);
     await click('Thêm giao dịch');
-    const entrySheet = page.locator('.mobile-entry-sheet[open]');
+    const mobileEntry = page.getByRole('dialog', { name: 'Thêm giao dịch', exact: true });
+    const mobileField = (name) => mobileEntry.locator(`[data-field="${name}"]`);
+    const entrySheet = page.locator('.mobile-entry-sheet[data-state=open]');
     const bottomSheetFits = () => page.waitForFunction(() => {
-      const sheet = document.querySelector('.mobile-entry-sheet[open]');
+      const sheet = document.querySelector('.mobile-entry-sheet[data-state=open]');
       if (!sheet) return false;
       const bounds = sheet.getBoundingClientRect();
       const viewport = window.visualViewport;
@@ -248,6 +250,13 @@ test(
     assert.equal(await entrySheet.evaluate((el) => el.contains(document.activeElement) &&
       !(document.activeElement instanceof HTMLInputElement)), true);
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
+    await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await entrySheet.evaluate((el) => el.contains(document.activeElement)));
+    await page.setViewportSize({ width: 844, height: 390 });
+    await bottomSheetFits();
+    assert.equal(await entrySheet.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+    await page.setViewportSize({ width: 360, height: 710 });
     // Mobile browsers resize only the visual viewport when the keyboard opens.
     await page.evaluate(() => {
       const viewport = window.visualViewport;
@@ -270,17 +279,17 @@ test(
       delete viewport.offsetTop;
       viewport.dispatchEvent(new Event('resize'));
     });
-    const mobileDate = await cell('date', 'dialog[open]').inputValue();
-    const mobileAccount = await cell('account', 'dialog[open]').inputValue();
-    await cell('title', 'dialog[open]').fill('Cà phê');
-    await cell('amount', 'dialog[open]').fill('20000');
+    const mobileDate = await mobileField('date').inputValue();
+    const mobileAccount = await mobileField('account').inputValue();
+    await mobileField('title').fill('Cà phê');
+    await mobileField('amount').fill('20000');
     await highlight(mobileEntry).click();
-    const mobileAmountBeforeRetry = await cell('amount', 'dialog[open]').inputValue();
+    const mobileAmountBeforeRetry = await mobileField('amount').inputValue();
     await page.route(url, (r) => r.abort('failed'), { times: 1 });
     await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
     await mobileEntry.getByRole('alert').waitFor();
-    assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Cà phê');
-    assert.equal(await cell('amount', 'dialog[open]').inputValue(), mobileAmountBeforeRetry);
+    assert.equal(await mobileField('title').inputValue(), 'Cà phê');
+    assert.equal(await mobileField('amount').inputValue(), mobileAmountBeforeRetry);
     assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'true');
     await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
     await mobileEntry.waitFor({ state: 'hidden' });
@@ -288,13 +297,13 @@ test(
     await markedCoffee.waitFor();
     assert.equal(await count(), 5);
     await click('Thêm giao dịch');
-    assert.equal(await cell('date', 'dialog[open]').inputValue(), mobileDate);
-    assert.equal(await cell('account', 'dialog[open]').inputValue(), mobileAccount);
-    assert.equal(await cell('title', 'dialog[open]').inputValue(), '');
-    assert.equal(await cell('amount', 'dialog[open]').inputValue(), '');
+    assert.equal(await mobileField('date').inputValue(), mobileDate);
+    assert.equal(await mobileField('account').inputValue(), mobileAccount);
+    assert.equal(await mobileField('title').inputValue(), '');
+    assert.equal(await mobileField('amount').inputValue(), '');
     assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'false');
 
-    await cell('title', 'dialog[open]').fill('Bản nháp khi vuốt');
+    await mobileField('title').fill('Bản nháp khi vuốt');
     const touch = await page.context().newCDPSession(page);
     const swipeSheet = async (distance) => {
       const heading = await entrySheet.locator('.entry-dialog-heading').boundingBox();
@@ -304,6 +313,7 @@ test(
       for (let step = 1; step <= 4; step++) {
         const point = { x, y: y + distance * step / 4 };
         await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+        await new Promise((resolve) => setTimeout(resolve, 35));
       }
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
@@ -320,8 +330,8 @@ test(
       await touch.detach();
     }
     await click('Thêm giao dịch');
-    assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Bản nháp khi vuốt');
-    await cell('title', 'dialog[open]').clear();
+    assert.equal(await mobileField('title').inputValue(), 'Bản nháp khi vuốt');
+    await mobileField('title').clear();
     await mobileEntry.getByRole('button', { name: 'Đóng', exact: true }).click();
     await c.insertOne({
       type: 'period', status: 'closed', month_label: '2000-01',
@@ -390,9 +400,9 @@ test(
     await page.setViewportSize({ width: 375, height: 710 });
     await click('Thêm giao dịch');
     await bottomSheetFits();
-    await cell('title', 'dialog[open]').fill('Mua đồ gia dụng');
-    await cell('amount', 'dialog[open]').fill('1234567890');
-    await cell('group', 'dialog[open]').fill('Đồ gia dụng');
+    await mobileField('title').fill('Mua đồ gia dụng');
+    await mobileField('amount').fill('1234567890');
+    await mobileField('group').fill('Đồ gia dụng');
     await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
     await mobileEntry.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.spent dd').innerText(), '1.234.657.890 đ');

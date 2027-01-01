@@ -1,5 +1,6 @@
 'use client';
 
+import type { Ref } from 'react';
 import {
   ArrowDownLeft, ArrowRightLeft, BookOpen, ChartColumn, ClipboardList, Ellipsis,
   Fuel, HandCoins, Plus, ReceiptText, Scale, Utensils, Wallet, type LucideIcon,
@@ -58,11 +59,12 @@ export function MobileOverview({ balance, closed, income, expense, pending, onAc
   );
 }
 
-export function MobileNavigation({ pending, onAccounts, onReports, onAdd, onMore }: {
+export function MobileNavigation({ pending, onAccounts, onReports, onAdd, addRef, onMore }: {
   pending: boolean;
   onAccounts: () => void;
   onReports: () => void;
   onAdd: () => void;
+  addRef: Ref<HTMLButtonElement>;
   onMore: () => void;
 }) {
   return (
@@ -73,7 +75,7 @@ export function MobileNavigation({ pending, onAccounts, onReports, onAdd, onMore
           <span>Sổ thu chi</span>
         </a>
         <Shortcut label="Thống kê" icon={ChartColumn} onClick={onReports} disabled={pending} />
-        <button type="button" className="mobile-book-add" onClick={onAdd} disabled={pending} aria-label="Thêm giao dịch" aria-haspopup="dialog">
+        <button ref={addRef} type="button" className="mobile-book-add" onClick={onAdd} disabled={pending} aria-label="Thêm giao dịch" aria-haspopup="dialog">
           <Plus size={26} aria-hidden="true" />
         </button>
         <Shortcut label="Tài khoản" icon={Wallet} onClick={onAccounts} disabled={pending} />

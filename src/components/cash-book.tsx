@@ -1,7 +1,8 @@
 'use client';
 
-import { Fragment, useId, useRef, useState, useLayoutEffect, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { Check, ChevronDown, ListFilter, LockKeyhole, Plus, Search, Star, Trash2, Undo2, X, Pencil } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { unlockSavings, writeBook } from '@/app/actions';
 import {
   type BookPage,
@@ -27,6 +28,8 @@ import { PlannedExpenses } from './planned-expenses';
 import { Reconciliation } from './reconciliation';
 import { PeriodReports } from './period-reports';
 import { MobileJournal, MobileNavigation, MobileOverview } from './mobile-cash-book';
+
+const MobileEntrySheet = dynamic(() => import('./mobile-entry-sheet').then((module) => module.MobileEntrySheet));
 
 type Props = {
   initial: BookPage;
@@ -93,7 +96,9 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   const [focus, setFocus] = useState<Focus | null>(null);
   const retry = useRef(new Map<string, string>());
   const dialog = useRef<HTMLDialogElement>(null);
-  const sheetDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const addSheetPanel = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
   const moreDialog = useRef<HTMLDialogElement>(null);
   const accountsDialog = useRef<() => void>(null);
   const plansDialog = useRef<() => void>(null);
@@ -174,7 +179,9 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
     if (!focus) return;
     const root = dialog.current?.open
       ? dialog.current
-      : grid.current?.querySelector('[data-row="' + focus.id + '"]');
+      : addSheetPanel.current?.getAttribute('data-state') === 'open'
+        ? addSheetPanel.current
+        : grid.current?.querySelector('[data-row="' + focus.id + '"]');
     const el = root?.querySelector<HTMLInputElement | HTMLSelectElement>(
       '[data-field="' + focus.field + '"]',
     );
@@ -186,24 +193,6 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   useLayoutEffect(() => {
     if (isPhone && mobileControls === 'search') searchInput.current?.focus();
   }, [isPhone, mobileControls]);
-  useLayoutEffect(() => {
-    const modal = dialog.current;
-    const viewport = window.visualViewport;
-    if (!isPhone || !modal || !viewport) return;
-
-    const fitSheet = () => {
-      const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-      modal.style.setProperty('--entry-sheet-bottom', `${bottom}px`);
-      modal.style.setProperty('--entry-sheet-height', `${viewport.height}px`);
-    };
-    fitSheet();
-    viewport.addEventListener('resize', fitSheet);
-    viewport.addEventListener('scroll', fitSheet);
-    return () => {
-      viewport.removeEventListener('resize', fitSheet);
-      viewport.removeEventListener('scroll', fitSheet);
-    };
-  }, [isPhone]);
 
   async function save(change: Change, onError?: (field?: Field) => void) {
     if (busy.current) return false;
@@ -329,6 +318,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
       setDraft(blank(line.date, line.account, line.kind, line.destination));
       setDraftDay(line.date);
       if (advance) target(NEW, field);
+      setAddSheetOpen(false);
     }
     if (dialog.current?.open) dialog.current.close();
   }
@@ -342,49 +332,20 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
     }
   }
 
-  function startSheetDrag(event: PointerEvent<HTMLDivElement>) {
-    if (!isPhone || mobileRow || busy.current || event.pointerType !== 'touch' || !event.isPrimary) return;
-    if (event.target instanceof Element && event.target.closest('button')) return;
-
-    sheetDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dialog.current?.setAttribute('data-dragging', '');
-  }
-
-  function moveSheetDrag(event: PointerEvent<HTMLDivElement>) {
-    const drag = sheetDrag.current;
-    if (drag?.pointerId !== event.pointerId) return;
-    const distance = Math.max(0, event.clientY - drag.y);
-    dialog.current?.style.setProperty('--entry-sheet-drag', `${distance}px`);
-  }
-
-  function resetSheetDrag() {
-    sheetDrag.current = null;
-    dialog.current?.removeAttribute('data-dragging');
-    dialog.current?.style.removeProperty('--entry-sheet-drag');
-  }
-
-  function endSheetDrag(event: PointerEvent<HTMLDivElement>) {
-    const drag = sheetDrag.current;
-    if (drag?.pointerId !== event.pointerId) return;
-
-    const distance = event.clientY - drag.y;
-    if (event.type === 'pointerup' && distance >= 80 && distance > Math.abs(event.clientX - drag.x) && !busy.current) {
-      dialog.current?.close();
-    }
-    resetSheetDrag();
-  }
-
   function openPhone(row: Row | null) {
     if (row && isDebtKind(row.kind)) {
       openDebtRow(row);
       return;
     }
-    setMobileRow(row);
     setError('');
     setInvalid(undefined);
+    if (!row) {
+      setAddSheetOpen(true);
+      return;
+    }
+    setMobileRow(row);
     dialog.current?.showModal();
-    if (row) target(row.id, 'title');
+    target(row.id, 'title');
   }
   function openFinance(view: FinanceView | null) {
     setError('');
@@ -778,6 +739,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
         onAccounts={() => accountsDialog.current?.()}
         onReports={() => reportsDialog.current?.()}
         onAdd={() => hasAccounts ? openPhone(null) : accountsDialog.current?.()}
+        addRef={addButton}
         onMore={() => moreDialog.current?.showModal()}
       />
       <dialog ref={moreDialog} className="book-dialog mobile-book-more" aria-label="Thêm công cụ">
@@ -810,24 +772,29 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
         </dl>
         {error && <p role="alert">{error}</p>}
       </dialog>
+      {(isPhone || addSheetOpen) && (
+        <MobileEntrySheet
+          open={addSheetOpen}
+          pending={pending}
+          onClose={() => { if (!busy.current) setAddSheetOpen(false); }}
+          onSave={() => void commit(null, 'title', false)}
+          panelRef={addSheetPanel}
+          triggerRef={addButton}
+          status={statusMessage}
+        >
+          <EntryFields {...inputProps(null)} mobile />
+        </MobileEntrySheet>
+      )}
       <dialog
         ref={dialog}
-        className={mobileRow ? 'book-dialog' : 'book-dialog mobile-entry-sheet'}
+        className="book-dialog"
         aria-label="Giao dịch"
         onCancel={(e) => {
           if (pending) e.preventDefault();
         }}
-        onClose={resetSheetDrag}
       >
-        <div
-          className="entry-dialog-heading mb-4 flex items-center justify-between"
-          onPointerDown={startSheetDrag}
-          onPointerMove={moveSheetDrag}
-          onPointerUp={endSheetDrag}
-          onPointerCancel={endSheetDrag}
-          onLostPointerCapture={endSheetDrag}
-        >
-          <h2>{mobileRow ? 'Sửa giao dịch' : 'Thêm giao dịch'}</h2>
+        <div className="mb-4 flex items-center justify-between">
+          <h2>Sửa giao dịch</h2>
           <Button
             aria-label="Đóng"
             variant="ghost"
@@ -842,16 +809,14 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void commit(mobileRow, 'title', false);
+            if (mobileRow) void commit(mobileRow, 'title', false);
           }}
         >
-          <div className="entry-dialog-fields grid gap-3">
-            <EntryFields {...inputProps(mobileRow)} mobile />
-          </div>
+          {mobileRow && <EntryFields {...inputProps(mobileRow)} mobile />}
           <div className="phone-submit">
             {statusMessage}
             <Button className="h-11 w-full" disabled={pending}>
-              {mobileRow ? 'Lưu thay đổi' : 'Lưu'}
+              Lưu thay đổi
             </Button>
             {mobileRow && (
               <Button

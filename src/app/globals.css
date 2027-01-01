@@ -578,96 +578,63 @@ dialog.book-dialog {
   .book-dialog {
     padding: 16px;
   }
-  html:has(.mobile-entry-sheet[open]) {
-    overflow: hidden;
-  }
-  dialog.book-dialog.mobile-entry-sheet {
-    position: fixed;
-    inset: auto 0 var(--entry-sheet-bottom, 0px);
-    width: 100%;
-    max-width: none;
-    height: var(--entry-sheet-height, 100dvh);
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    border-radius: 0;
-    translate: 0 var(--entry-sheet-drag, 0px);
-  }
-  .mobile-entry-sheet[open],
-  .mobile-entry-sheet form {
-    display: flex;
-    flex-direction: column;
-  }
-  .mobile-entry-sheet form {
-    flex: 1;
-    min-height: 0;
-    gap: 0;
-  }
-  .mobile-entry-sheet .entry-dialog-heading {
-    position: relative;
-    flex: none;
-    margin-bottom: 0;
-    padding: calc(22px + env(safe-area-inset-top)) 16px 4px;
-    touch-action: none;
-    user-select: none;
-  }
-  .mobile-entry-sheet .entry-dialog-heading::before {
-    position: absolute;
-    top: calc(10px + env(safe-area-inset-top));
-    left: 50%;
-    width: 36px;
-    height: 5px;
-    border-radius: 999px;
-    background: var(--color-border);
-    translate: -50% 0;
-    content: '';
-  }
-  .mobile-entry-sheet .entry-dialog-heading h2 {
-    font-size: 17px;
-  }
-  .mobile-entry-sheet .entry-dialog-heading button {
-    width: 44px;
-    height: 44px;
-  }
-  .mobile-entry-sheet .entry-dialog-fields {
-    flex: 1;
-    min-height: 0;
-    align-content: start;
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: 4px 16px 12px;
-    scroll-padding-block: 8px;
-    scrollbar-width: none;
-  }
-  .mobile-entry-sheet .entry-dialog-fields::-webkit-scrollbar {
-    display: none;
-  }
-  .mobile-entry-sheet .phone-submit {
-    position: static;
-    flex: none;
-    border-top: 1px solid var(--color-border);
-    padding: 10px 16px max(12px, env(safe-area-inset-bottom));
-  }
-  .mobile-entry-sheet .phone-submit button {
-    min-height: 52px;
-    font-size: 16px;
-  }
 }
-
-@media (max-width: 740px) and (prefers-reduced-motion: no-preference) {
-  .mobile-entry-sheet[open] {
-    animation: entry-sheet-in 260ms ease-out;
-  }
-  .mobile-entry-sheet:not([data-dragging]) {
-    transition: translate 160ms ease-out;
-  }
+.mobile-entry-sheet {
+  background: white;
+  padding: 0;
+  overflow: hidden;
 }
-
-@keyframes entry-sheet-in {
-  from {
-    transform: translateY(100%);
-  }
+.mobile-entry-backdrop {
+  background: #10282166;
+}
+.mobile-entry-sheet form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.mobile-entry-sheet .entry-dialog-heading {
+  position: relative;
+  flex: none;
+  padding: calc(22px + env(safe-area-inset-top)) 16px 4px;
+  touch-action: none;
+  user-select: none;
+}
+.mobile-entry-sheet .entry-dialog-heading::before {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  width: 36px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-border);
+  translate: -50% 0;
+  content: '';
+}
+.mobile-entry-sheet .entry-dialog-heading h2 {
+  font-size: 17px;
+}
+.mobile-entry-sheet .entry-dialog-heading button {
+  width: 44px;
+  height: 44px;
+}
+.mobile-entry-sheet .entry-dialog-fields {
+  padding: 4px 16px 12px;
+  scroll-padding-block: 8px;
+  scrollbar-width: none;
+}
+.mobile-entry-sheet .entry-dialog-fields::-webkit-scrollbar {
+  display: none;
+}
+.mobile-entry-sheet .phone-submit {
+  position: static;
+  flex: none;
+  border-top: 1px solid var(--color-border);
+  padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+}
+.mobile-entry-sheet .phone-submit button {
+  min-height: 52px;
+  font-size: 16px;
 }
 
 .sheet .sheet-info span {
