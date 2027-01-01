@@ -4,6 +4,7 @@ import { useActionState, useId, useRef, useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { beginPeriod, readReports } from '@/app/actions';
 import { Button } from '@/components/ui/button';
+import { ResponsiveDialog } from '@/components/ui/responsive-dialog';
 import { dateLabel, nextMonth, vnd } from '@/lib/period';
 import type { PeriodDetail } from '@/lib/report';
 
@@ -46,9 +47,13 @@ export function PeriodForm({ month, previous = '' }: { month: string; previous?:
       >
         {label} <ArrowRight />
       </Button>
-      <dialog ref={dialog} aria-labelledby={titleId}>
+      <ResponsiveDialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        onCancel={(event) => { if (pending) event.preventDefault(); }}
+      >
         <form action={action} className="grid gap-5">
-          <div className="flex items-center justify-between">
+          <div className="mobile-dialog-heading flex items-center justify-between">
             <h2 id={titleId} className="text-xl font-semibold">
               Mở kỳ tháng {num}/{year}
             </h2>
@@ -117,7 +122,7 @@ export function PeriodForm({ month, previous = '' }: { month: string; previous?:
             {pending ? 'Đang mở kỳ…' : label}
           </Button>
         </form>
-      </dialog>
+      </ResponsiveDialog>
     </>
   );
 }

@@ -24,6 +24,7 @@ import {
 import { dateLabel, parseDateInput, vnd } from '@/lib/period';
 import { DateInput } from './date-input';
 import { Button } from './ui/button';
+import { ResponsiveDialog } from './ui/responsive-dialog';
 
 type SavingOperation = 'deposit' | 'withdraw' | 'interest';
 export type FinanceView =
@@ -296,7 +297,7 @@ export function Finance({
           </span>
         </span>
       </button>
-      <dialog
+      <ResponsiveDialog
         ref={dialog}
         aria-labelledby="finance-title"
         className="book-dialog finance-dialog"
@@ -305,7 +306,7 @@ export function Finance({
           if (!pending) open(null);
         }}
       >
-        <div className="finance-heading">
+        <div className="finance-heading mobile-dialog-heading">
           {!root && (
             <Button
               type="button"
@@ -650,7 +651,7 @@ export function Finance({
             {!view.row && <small>Có thể nhập một phần hoặc toàn bộ dư gốc còn lại.</small>}
           </FinanceForm>
         )}
-      </dialog>
+      </ResponsiveDialog>
     </>
   );
 }

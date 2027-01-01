@@ -100,12 +100,14 @@ export function MobileEntrySheet({
             </Sheet.Header>
             <form onSubmit={(event) => { event.preventDefault(); onSave(); }}>
               <Sheet.Content disableDrag scrollClassName="entry-dialog-fields" scrollRef={fields}>
-                <div className="grid gap-3">{children}</div>
+                <div className="grid gap-3">
+                  {children}
+                  <div>
+                    {status}
+                    <Button className="min-h-13 w-full text-base" disabled={pending}>Lưu</Button>
+                  </div>
+                </div>
               </Sheet.Content>
-              <div className="phone-submit">
-                {status}
-                <Button className="h-11 w-full" disabled={pending}>Lưu</Button>
-              </div>
             </form>
           </Sheet.Container>
         </Dialog.Content>

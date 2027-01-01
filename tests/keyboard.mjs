@@ -179,6 +179,37 @@ test(
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
     await page.setViewportSize({ width: 360, height: 710 });
+    const expectMobileSheet = async (dialog, full = false) => {
+      await dialog.waitFor();
+      assert.ok(await dialog.evaluate(async (el, fullHeight) => {
+        await Promise.all(el.getAnimations().map((animation) => animation.finished));
+        const bounds = el.getBoundingClientRect();
+        return el.matches('dialog.mobile-sheet-dialog[open]') &&
+          Math.abs(bounds.width - window.innerWidth) < 1 &&
+          Math.abs(bounds.bottom - window.innerHeight) < 1 &&
+          (fullHeight ? Math.abs(bounds.top) < 1 : bounds.top > 0);
+      }, full));
+    };
+    const swipeDown = async (header, distance) => {
+      const touch = await page.context().newCDPSession(page);
+      try {
+        await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        const heading = await header.boundingBox();
+        const x = heading.x + heading.width / 2;
+        const y = heading.y + 12;
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (let step = 1; step <= 4; step++) {
+          await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchMove', touchPoints: [{ x, y: y + distance * step / 4 }],
+          });
+          await new Promise((resolve) => setTimeout(resolve, 35));
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } finally {
+        await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+        await touch.detach();
+      }
+    };
     const phoneNav = page.getByRole('navigation', { name: 'Điều hướng sổ thu chi' });
     const phoneShortcuts = page.locator('.mobile-book-shortcuts');
     for (const [label, dialogName] of [
@@ -188,18 +219,28 @@ test(
       ['Đối soát', 'Đối soát số dư'],
     ]) {
       await phoneShortcuts.getByRole('button', { name: label, exact: true }).click();
-      await page.getByRole('dialog', { name: dialogName }).getByRole('button', { name: 'Đóng', exact: true }).click();
+      const tool = page.getByRole('dialog', { name: dialogName });
+      await expectMobileSheet(tool);
+      await tool.getByRole('button', { name: 'Đóng', exact: true }).click();
     }
     await phoneNav.getByRole('button', { name: 'Thống kê', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Thống kê theo kỳ' }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    const statsSheet = page.getByRole('dialog', { name: 'Thống kê theo kỳ' });
+    await expectMobileSheet(statsSheet);
+    await swipeDown(statsSheet.locator('.mobile-dialog-heading'), 144);
+    await statsSheet.waitFor({ state: 'hidden' });
 
     await phoneNav.getByRole('button', { name: 'Thêm', exact: true }).click();
     const more = page.getByRole('dialog', { name: 'Thêm công cụ' });
+    await expectMobileSheet(more);
     assert.ok(await more.getByRole('button', { name: 'Xuất Excel' }).isVisible());
     await more.getByRole('button', { name: 'Chuyển kỳ mới' }).click();
-    await page.getByRole('dialog', { name: /^Mở kỳ tháng/ }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    const nextPeriodSheet = page.getByRole('dialog', { name: /^Mở kỳ tháng/ });
+    await expectMobileSheet(nextPeriodSheet);
+    await nextPeriodSheet.getByRole('button', { name: 'Đóng', exact: true }).click();
     await more.getByRole('button', { name: 'Tiết kiệm', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Mở khóa Tiết kiệm' }).getByRole('button', { name: 'Đóng', exact: true }).click();
+    const savingSheet = page.getByRole('dialog', { name: 'Mở khóa Tiết kiệm' });
+    await expectMobileSheet(savingSheet);
+    await savingSheet.getByRole('button', { name: 'Đóng', exact: true }).click();
 
     const journal = page.locator('.mobile-journal');
     await click('Tìm giao dịch');
@@ -226,6 +267,7 @@ test(
     await highlightedExpense.click();
     assert.equal(await cell('title', 'dialog[open]').inputValue(), 'Ăn sáng 2');
     const mobileEdit = page.getByRole('dialog', { name: 'Giao dịch', exact: true });
+    await expectMobileSheet(mobileEdit, true);
     assert.equal(await highlight(mobileEdit).getAttribute('aria-pressed'), 'true');
     await highlight(mobileEdit).click();
     await mobileEdit.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
@@ -234,6 +276,7 @@ test(
     await click('Thêm giao dịch');
     const mobileEntry = page.getByRole('dialog', { name: 'Thêm giao dịch', exact: true });
     const mobileField = (name) => mobileEntry.locator(`[data-field="${name}"]`);
+    const mobileSave = mobileEntry.getByRole('button', { name: 'Lưu', exact: true });
     const entrySheet = page.locator('.mobile-entry-sheet[data-state=open]');
     const bottomSheetFits = () => page.waitForFunction(() => {
       const sheet = document.querySelector('.mobile-entry-sheet[data-state=open]');
@@ -241,18 +284,16 @@ test(
       const bounds = sheet.getBoundingClientRect();
       const viewport = window.visualViewport;
       const top = viewport?.offsetTop ?? 0;
-      const bottom = top + (viewport?.height ?? window.innerHeight);
       const heading = sheet.querySelector('.entry-dialog-heading').getBoundingClientRect();
-      const save = sheet.querySelector('.phone-submit button').getBoundingClientRect();
       return bounds.left === 0 && bounds.width === window.innerWidth &&
         Math.abs(bounds.top) < 1 && Math.abs(bounds.bottom - window.innerHeight) < 1 &&
-        Math.abs(heading.top - top) < 1 && save.bottom < bottom;
+        Math.abs(heading.top - top) < 1;
     });
     await bottomSheetFits();
     assert.equal(await entrySheet.evaluate((el) => el.contains(document.activeElement) &&
       !(document.activeElement instanceof HTMLInputElement)), true);
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
-    await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).focus();
+    await mobileSave.focus();
     await page.keyboard.press('Tab');
     assert.ok(await entrySheet.evaluate((el) => el.contains(document.activeElement)));
     await page.setViewportSize({ width: 844, height: 390 });
@@ -280,10 +321,16 @@ test(
       return field.bottom <= visible.bottom && field.top > visible.top + 40;
     });
     assert.equal(await sheetFields.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none');
-    assert.ok(await sheetFields.evaluate((el) => {
-      el.scrollTop = 80;
-      return el.scrollTop > 0;
-    }));
+    const saveIsInView = () => mobileSave.evaluate((button) => {
+      const scroller = button.closest('.entry-dialog-fields');
+      if (!scroller) throw new Error('The save button must be inside the sheet scroller.');
+      const visible = scroller.getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      return bounds.top >= visible.top && bounds.bottom <= visible.bottom;
+    });
+    assert.equal(await saveIsInView(), false);
+    await sheetFields.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    assert.equal(await saveIsInView(), true);
     await page.evaluate(() => {
       const viewport = window.visualViewport;
       delete viewport.height;
@@ -297,12 +344,12 @@ test(
     await highlight(mobileEntry).click();
     const mobileAmountBeforeRetry = await mobileField('amount').inputValue();
     await page.route(url, (r) => r.abort('failed'), { times: 1 });
-    await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await mobileSave.click();
     await mobileEntry.getByRole('alert').waitFor();
     assert.equal(await mobileField('title').inputValue(), 'Cà phê');
     assert.equal(await mobileField('amount').inputValue(), mobileAmountBeforeRetry);
     assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'true');
-    await mobileEntry.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await mobileSave.click();
     await mobileEntry.waitFor({ state: 'hidden' });
     const markedCoffee = journal.getByRole('button', { name: /Cà phê.*Nổi bật/ });
     await markedCoffee.waitFor();
@@ -315,31 +362,13 @@ test(
     assert.equal(await highlight(mobileEntry).getAttribute('aria-pressed'), 'false');
 
     await mobileField('title').fill('Bản nháp khi vuốt');
-    const touch = await page.context().newCDPSession(page);
-    const swipeSheet = async (distance) => {
-      const heading = await entrySheet.locator('.entry-dialog-heading').boundingBox();
-      const x = heading.x + heading.width / 2;
-      const y = heading.y + 12;
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-      for (let step = 1; step <= 4; step++) {
-        const point = { x, y: y + distance * step / 4 };
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
-        await new Promise((resolve) => setTimeout(resolve, 35));
-      }
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    };
-    try {
-      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-      await bottomSheetFits();
-      await swipeSheet(28);
-      await bottomSheetFits();
-      await swipeSheet(144);
-      await mobileEntry.waitFor({ state: 'hidden' });
-      assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
-    } finally {
-      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-      await touch.detach();
-    }
+    const entryHeading = entrySheet.locator('.entry-dialog-heading');
+    await bottomSheetFits();
+    await swipeDown(entryHeading, 28);
+    await bottomSheetFits();
+    await swipeDown(entryHeading, 144);
+    await mobileEntry.waitFor({ state: 'hidden' });
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
     await click('Thêm giao dịch');
     assert.equal(await mobileField('title').inputValue(), 'Bản nháp khi vuốt');
     await mobileField('title').clear();
@@ -491,8 +520,14 @@ test(
     await planRow.getByText('1 khoản chi đã liên kết', { exact: true }).waitFor({ state: 'hidden' });
     assert.equal(await count(), 5);
     await openPlanMenu();
-    page.once('dialog', (dialog) => dialog.accept());
     await planDialog.getByRole('menuitem', { name: 'Hủy dự tính' }).click();
+    const planConfirmation = page.getByRole('dialog', { name: 'Xác nhận', exact: true });
+    await expectMobileSheet(planConfirmation);
+    await planConfirmation.getByRole('button', { name: 'Quay lại', exact: true }).click();
+    await planRow.waitFor();
+    await openPlanMenu();
+    await planDialog.getByRole('menuitem', { name: 'Hủy dự tính' }).click();
+    await planConfirmation.getByRole('button', { name: 'Hủy dự tính', exact: true }).click();
     await planDialog.getByText('Kỳ này chưa có khoản dự tính.', { exact: true }).waitFor();
     await planDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 

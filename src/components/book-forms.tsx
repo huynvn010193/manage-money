@@ -6,6 +6,8 @@ import { accountKinds, type Account, type AccountDeletion, type Change } from '@
 import { parseDateInput, vnd } from '@/lib/period';
 import { DateInput } from './date-input';
 import { Button } from './ui/button';
+import { ResponsiveDialog } from './ui/responsive-dialog';
+import { useSheetConfirmation } from './ui/use-sheet-confirmation';
 
 export type Persist = (change: Change) => Promise<boolean>;
 type Props = {
@@ -22,6 +24,7 @@ type Props = {
 
 export function Accounts({ openRef, accounts, savingsToken, save, pending, error, clearError, start, today }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const { confirm, confirmation } = useSheetConfirmation();
   const cancel = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement | null>(null);
   const [selected, setSelected] = useState<Account | null>(null);
@@ -85,7 +88,7 @@ export function Accounts({ openRef, accounts, savingsToken, save, pending, error
   async function update(form: FormData, archive = false) {
     if (
       archive &&
-      !confirm('Ngừng sử dụng ' + selected?.name + '? Lịch sử giao dịch vẫn được giữ.')
+      !(await confirm('Ngừng sử dụng ' + selected?.name + '? Lịch sử giao dịch vẫn được giữ.', 'Ngừng sử dụng'))
     )
       return;
     const ok = await save({
@@ -116,7 +119,7 @@ export function Accounts({ openRef, accounts, savingsToken, save, pending, error
           ? 'Tài khoản (' + accounts.filter((a) => !a.archived).length + ')'
           : 'Tạo tài khoản'}
       </Button>
-      <dialog
+      <ResponsiveDialog
         ref={dialog}
         aria-label="Quản lý tài khoản"
         className="book-dialog"
@@ -125,7 +128,7 @@ export function Accounts({ openRef, accounts, savingsToken, save, pending, error
           if (deletion && !pending) cancelDeletion();
         }}
       >
-        <div className="flex justify-between items-center mb-4">
+        <div className="mobile-dialog-heading flex justify-between items-center mb-4">
           <h2>{deletion ? 'Xóa tài khoản' : 'Tài khoản và số dư hiện tại'}</h2>
           <Button
             size="icon"
@@ -277,7 +280,8 @@ export function Accounts({ openRef, accounts, savingsToken, save, pending, error
             )}
           </form>
         </div>
-      </dialog>
+      </ResponsiveDialog>
+      {confirmation}
     </>
   );
 }

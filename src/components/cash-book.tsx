@@ -20,6 +20,8 @@ import {
 } from '@/lib/book';
 import { dateLabel, vnd } from '@/lib/period';
 import { Button } from './ui/button';
+import { mobileDialogQuery, ResponsiveDialog } from './ui/responsive-dialog';
+import { useSheetConfirmation } from './ui/use-sheet-confirmation';
 import { Table, TableBody, TableRow, TableHead, TableCell, TableHeader } from './ui/table';
 import { EntryFields, fields, labels } from './entry-fields';
 import { Accounts, Opening } from './book-forms';
@@ -41,13 +43,12 @@ type Props = {
   filter: '' | 'income' | 'expense';
   mobileActions?: ReactNode;
 };
-const mobileQuery = '(max-width: 740px)';
 function subscribeMobile(onChange: () => void) {
-  const query = window.matchMedia(mobileQuery);
+  const query = window.matchMedia(mobileDialogQuery);
   query.addEventListener('change', onChange);
   return () => query.removeEventListener('change', onChange);
 }
-const isMobileViewport = () => window.matchMedia(mobileQuery).matches;
+const isMobileViewport = () => window.matchMedia(mobileDialogQuery).matches;
 const isServerMobileViewport = () => false;
 
 const money = (n: number) => n.toLocaleString('vi-VN');
@@ -72,6 +73,7 @@ type Focus = { id: string; field: Field };
 type Edit = { line: Line; revision: number };
 
 export function CashBook({ initial, period, month, today, start, end, filter, mobileActions }: Props) {
+  const { confirm, confirmation } = useSheetConfirmation();
   const [book, setBook] = useState(initial);
   const [serverBook, setServerBook] = useState(initial);
   const { accounts, entries, opening } = book;
@@ -324,7 +326,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
   }
 
   async function cancel(row: Row) {
-    if (!confirm('Hủy giao dịch “' + row.title + '” (' + vnd(row.amount) + ')?')) return;
+    if (!(await confirm('Hủy giao dịch “' + row.title + '” (' + vnd(row.amount) + ')?', 'Hủy giao dịch'))) return;
     if (await save({ op: 'void', id: row.id, revision: row.revision })) {
       reset(row.id);
       setStatus('Đã hủy giao dịch');
@@ -742,8 +744,8 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
         addRef={addButton}
         onMore={() => moreDialog.current?.showModal()}
       />
-      <dialog ref={moreDialog} className="book-dialog mobile-book-more" aria-label="Thêm công cụ">
-        <div className="mb-4 flex items-center justify-between">
+      <ResponsiveDialog ref={moreDialog} className="book-dialog mobile-book-more" aria-label="Thêm công cụ">
+        <div className="mobile-dialog-heading mb-4 flex items-center justify-between">
           <h2>Công cụ tài chính</h2>
           <Button type="button" variant="ghost" size="icon" aria-label="Đóng" onClick={() => moreDialog.current?.close()}>
             <X aria-hidden="true" />
@@ -771,7 +773,7 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
           ))}
         </dl>
         {error && <p role="alert">{error}</p>}
-      </dialog>
+      </ResponsiveDialog>
       {(isPhone || addSheetOpen) && (
         <MobileEntrySheet
           open={addSheetOpen}
@@ -785,15 +787,16 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
           <EntryFields {...inputProps(null)} mobile />
         </MobileEntrySheet>
       )}
-      <dialog
+      <ResponsiveDialog
         ref={dialog}
         className="book-dialog"
+        fullHeightOnMobile
         aria-label="Giao dịch"
         onCancel={(e) => {
           if (pending) e.preventDefault();
         }}
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mobile-dialog-heading mb-4 flex items-center justify-between">
           <h2>Sửa giao dịch</h2>
           <Button
             aria-label="Đóng"
@@ -831,7 +834,8 @@ export function CashBook({ initial, period, month, today, start, end, filter, mo
             )}
           </div>
         </form>
-      </dialog>
+      </ResponsiveDialog>
+      {confirmation}
     </>
   );
 }

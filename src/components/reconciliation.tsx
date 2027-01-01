@@ -8,6 +8,7 @@ import { dateLabel, dateValid, openingBalance, vnd } from '@/lib/period';
 import type { Measurement, ReconcileRow, ReconcileView } from '@/lib/report';
 import { DateInput } from './date-input';
 import { Button } from './ui/button';
+import { ResponsiveDialog } from './ui/responsive-dialog';
 
 type Props = {
   openRef?: Ref<() => void>;
@@ -149,7 +150,7 @@ export function Reconciliation({
           </b>
         </span>
       </button>
-      <dialog
+      <ResponsiveDialog
         ref={ref}
         className="book-dialog finance-dialog report-dialog"
         aria-labelledby="reconcile-title"
@@ -157,7 +158,7 @@ export function Reconciliation({
           if (pending) event.preventDefault();
         }}
       >
-        <div className="finance-heading">
+        <div className="finance-heading mobile-dialog-heading">
           <h2 id="reconcile-title">Đối soát số dư</h2>
           <Button
             type="button"
@@ -301,7 +302,7 @@ export function Reconciliation({
             ))}
           </section>
         )}
-      </dialog>
+      </ResponsiveDialog>
     </>
   );
 }

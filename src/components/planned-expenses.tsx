@@ -6,6 +6,8 @@ import { DropdownMenu } from 'radix-ui';
 import type { BookPage, Change, Row } from '@/lib/book';
 import { dateLabel, formatVndInput, vnd } from '@/lib/period';
 import { Button } from './ui/button';
+import { ResponsiveDialog } from './ui/responsive-dialog';
+import { useSheetConfirmation } from './ui/use-sheet-confirmation';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 
 type View = { screen: 'list' | 'new' } | { screen: 'edit' | 'link'; id: string };
@@ -88,6 +90,7 @@ function PlanForm({
 
 export function PlannedExpenses({ openRef, book, month, liquid, pending, error, clearError, save }: Props) {
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  const { confirm, confirmation } = useSheetConfirmation();
   const [view, setView] = useState<View>({ screen: 'list' });
   const { items, totals, unlinked } = book.planView;
   const available = liquid === null ? null : liquid - totals.remaining;
@@ -135,7 +138,7 @@ export function PlannedExpenses({ openRef, book, month, liquid, pending, error, 
         </span>
       </button>
 
-      <dialog
+      <ResponsiveDialog
         ref={setDialog}
         className="book-dialog finance-dialog plan-dialog"
         data-view={view.screen}
@@ -144,7 +147,7 @@ export function PlannedExpenses({ openRef, book, month, liquid, pending, error, 
           if (pending) event.preventDefault();
         }}
       >
-        <div className="finance-heading">
+        <div className="finance-heading mobile-dialog-heading">
           {view.screen !== 'list' && (
             <Button
               type="button"
@@ -320,8 +323,8 @@ export function PlannedExpenses({ openRef, book, month, liquid, pending, error, 
                                 {item.paid === 0 && (
                                   <DropdownMenu.Item
                                     className="text-destructive"
-                                    onSelect={() => {
-                                      if (confirm('Hủy dự tính “' + item.title + '”?')) {
+                                    onSelect={async () => {
+                                      if (await confirm('Hủy dự tính “' + item.title + '”?', 'Hủy dự tính')) {
                                         void commit({
                                           op: 'cancel-plan',
                                           id: item.id,
@@ -424,7 +427,8 @@ export function PlannedExpenses({ openRef, book, month, liquid, pending, error, 
             </label>
           </PlanForm>
         )}
-      </dialog>
+      </ResponsiveDialog>
+      {confirmation}
     </>
   );
 }

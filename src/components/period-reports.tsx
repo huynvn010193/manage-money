@@ -14,6 +14,7 @@ import {
   type SummaryInput,
 } from '@/lib/report';
 import { Button } from './ui/button';
+import { ResponsiveDialog } from './ui/responsive-dialog';
 import { ExportExcelButton } from './export-excel-button';
 
 const monthText = (month: string) => month.split('-').reverse().join('/');
@@ -178,7 +179,7 @@ export function PeriodReports({ openRef, period, pending, savingsToken }: {
           <b>Xem các kỳ</b>
         </span>
       </button>
-      <dialog
+      <ResponsiveDialog
         ref={modal}
         className="book-dialog finance-dialog report-dialog statistics-dialog"
         aria-labelledby="stats-title"
@@ -190,7 +191,7 @@ export function PeriodReports({ openRef, period, pending, savingsToken }: {
           }
         }}
       >
-        <div className="finance-heading">
+        <div className="finance-heading mobile-dialog-heading">
           {preview && (
             <Button
               variant="ghost"
@@ -447,7 +448,7 @@ export function PeriodReports({ openRef, period, pending, savingsToken }: {
             </>
           )
         )}
-      </dialog>
+      </ResponsiveDialog>
     </>
   );
 }
