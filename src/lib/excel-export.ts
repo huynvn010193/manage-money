@@ -76,9 +76,15 @@ function reportSheet(monthLabel: string, book: BookPage) {
   const remaining = book.opening === null ? null : book.opening + income - expense;
   const detailTotals = summarize(entries);
   const summaryStyle = { backgroundColor: '#E8F3ED', fontWeight: 'bold' as const };
-  const reportMoney = (amount: number | null): CellObject => (
-    currency(amount, true) ?? { value: '—', align: 'right' }
-  );
+  function reportMoney(amount: number | null): CellObject {
+    const cell = currency(amount, true);
+    if (!cell) return { value: '—', align: 'right' };
+    if (typeof cell.value !== 'number') return cell;
+
+    const groups = Math.floor((String(Math.abs(cell.value)).length - 1) / 3);
+    // Literal dots keep the exported number's grouping under any Excel locale.
+    return { ...cell, format: `0${'"."000'.repeat(groups)}" đ"` };
+  }
   const summaryRow = (label: string, cell: CellObject): ExcelRow => [
     { value: label, ...summaryStyle },
     { ...cell, ...summaryStyle },
