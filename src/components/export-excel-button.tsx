@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { Button } from './ui/button';
 
-export function ExportExcelButton({ period, month }: { period: string; month: string }) {
+export function ExportExcelButton({ period, fullReport = false }: { period: string; fullReport?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
@@ -12,15 +12,16 @@ export function ExportExcelButton({ period, month }: { period: string; month: st
     setLoading(true);
     setError(false);
     try {
-      const response = await fetch('/api/xuat-excel/' + period);
-      if (!response.ok || !response.headers.get('content-disposition')?.startsWith('attachment;')) {
+      const response = await fetch('/api/xuat-excel/' + period + (fullReport ? '?mau=bao-cao-tong' : ''));
+      const filename = response.headers.get('content-disposition')?.match(/^attachment; filename="([^"]+)"$/)?.[1];
+      if (!response.ok || !filename) {
         throw new Error('Excel unavailable');
       }
 
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = `manage-money-${month}.xlsx`;
+      link.download = filename;
       link.hidden = true;
       document.body.append(link);
       link.click();
@@ -43,7 +44,7 @@ export function ExportExcelButton({ period, month }: { period: string; month: st
         onClick={() => void download()}
       >
         <Download aria-hidden="true" />
-        {loading ? 'Đang xuất…' : 'Xuất Excel'}
+        {loading ? 'Đang xuất…' : fullReport ? 'Xuất báo cáo tổng' : 'Xuất Excel'}
       </Button>
       {error && <p role="alert" className="text-xs text-destructive">Chưa tải được Excel. Hãy thử lại.</p>}
     </div>

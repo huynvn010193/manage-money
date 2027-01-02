@@ -122,7 +122,7 @@ export function PeriodReports({ openRef, period, pending, savingsToken }: {
         {row.status === 'summary_only' ? (
           <>
             <span>Chỉ còn tổng hợp</span>
-            <ExportExcelButton period={row.id} month={row.month} />
+            <ExportExcelButton period={row.id} />
           </>
         ) : (
           <Button

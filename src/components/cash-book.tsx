@@ -26,6 +26,7 @@ import { Table, TableBody, TableRow, TableHead, TableCell, TableHeader } from '.
 import { EntryFields, fields, labels } from './entry-fields';
 import { Accounts, Opening } from './book-forms';
 import { BookToolbar } from './book-toolbar';
+import { ExportExcelButton } from './export-excel-button';
 import { Finance, type FinanceView } from './finance';
 import { PlanReminder } from './plan-reminder';
 import { PlannedExpenses } from './planned-expenses';
@@ -465,7 +466,12 @@ export function CashBook({ initial, period, month, today, isOpen, start, end, fi
             }}
           />
         )}
-        {periodActions && <div className="desktop-only flex items-center gap-3">{periodActions}</div>}
+        <div className="desktop-only flex items-center gap-3">
+          <div className="pointer-coarse:hidden">
+            <ExportExcelButton period={period} fullReport />
+          </div>
+          {periodActions}
+        </div>
       </BookToolbar>
       <MobileOverview
         balance={end ? liquid : currentBalance}

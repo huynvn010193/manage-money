@@ -140,7 +140,7 @@ export default async function ExpenseGroupsPage({ params }: { params: Promise<{ 
           <h1>Chi theo nhóm</h1>
           <p className="text-muted-foreground">Kỳ {monthText}</p>
         </div>
-        <ExportExcelButton period={id} month={report.month} />
+        <ExportExcelButton period={id} />
       </div>
       {report.total > 0 && report.groups.length > 0 ? (
         <ExpenseBreakdown groups={report.groups} total={report.total} />

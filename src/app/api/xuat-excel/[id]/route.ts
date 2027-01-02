@@ -10,13 +10,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   try {
     const { id } = await params;
-    const result = await exportPeriod(id);
+    const fullReport = new URL(request.url).searchParams.get('mau') === 'bao-cao-tong';
+    const result = await exportPeriod(id, fullReport);
     if (!result) return notFound();
+    const filename = `${fullReport ? 'thu-chi' : 'manage-money'}-${result.month}.xlsx`;
     return new Response(result.file, {
       headers: {
         ...headers,
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="manage-money-${result.month}.xlsx"`,
+        'Content-Disposition': `attachment; filename="${filename}"`,
       },
     });
   } catch {

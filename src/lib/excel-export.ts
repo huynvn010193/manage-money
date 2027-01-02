@@ -3,7 +3,7 @@ import 'server-only';
 import { ObjectId } from 'mongodb';
 import writeExcelFile, { type CellObject, type Row as ExcelRow } from 'write-excel-file/node';
 import { loadBook } from './book-store';
-import { summarize, type Row } from './book';
+import { isDebtKind, summarize, transactionLabels, type BookPage, type Row } from './book';
 import { ledger, readSnapshot } from './db';
 import type { Period } from './ledger';
 import { dateLabel, dateValid, vnd } from './period';
@@ -19,10 +19,13 @@ function currency(value: number | null, withUnit = false): CellObject | null {
   return { value, format: withUnit ? '#,##0" đ"' : '#,##0', align: 'right' };
 }
 
-function journalDate(date: string): CellObject {
+function journalDate(date: string, format = 'dd/mm'): CellObject {
   if (!dateValid(date)) return { value: date, align: 'center' };
-  if (date < '1900-03-01') return { value: dateLabel(date).slice(0, 5), align: 'center' };
-  return { value: new Date(date + 'T00:00:00Z'), format: 'dd/mm', align: 'center' };
+  if (date < '1900-03-01') {
+    const label = dateLabel(date);
+    return { value: format === 'dd/mm' ? label.slice(0, 5) : label, align: 'center' };
+  }
+  return { value: new Date(date + 'T00:00:00Z'), format, align: 'center' };
 }
 
 const headings = (labels: string[]): ExcelRow => labels.map((value) => ({
@@ -65,7 +68,65 @@ function journalSheet(monthLabel: string, entries: Row[]) {
   };
 }
 
-export async function exportPeriod(id: string) {
+function reportSheet(monthLabel: string, book: BookPage) {
+  const entries = book.entries.filter((entry) => !isDebtKind(entry.kind))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const accounts = new Map(book.accounts.map((account) => [account.id, account.name]));
+  const { income, expense } = book.totals;
+  const remaining = book.opening === null ? null : book.opening + income - expense;
+  const detailTotals = summarize(entries);
+  const summaryStyle = { backgroundColor: '#E8F3ED', fontWeight: 'bold' as const };
+  const reportMoney = (amount: number | null): CellObject => (
+    currency(amount, true) ?? { value: '—', align: 'right' }
+  );
+  const summaryRow = (label: string, cell: CellObject): ExcelRow => [
+    { value: label, ...summaryStyle },
+    { ...cell, ...summaryStyle },
+  ];
+  const totals = [
+    summaryRow('Tổng thu', reportMoney(income)),
+    summaryRow('Tổng chi', reportMoney(expense)),
+    summaryRow('Còn lại', reportMoney(remaining)),
+  ];
+  const data: ExcelRow[] = [
+    [{ value: 'Báo cáo thu chi', fontSize: 16, fontWeight: 'bold', textColor: '#155944', height: 26 }],
+    summaryRow('Tháng', { value: monthLabel.split('-').reverse().join('/'), align: 'right' }),
+    summaryRow('Lưu động đầu kỳ', reportMoney(book.opening)),
+    ...totals,
+  ];
+  if (detailTotals.income !== income || detailTotals.expense !== expense) {
+    data.push([{
+      value: 'Tổng quan có tính giao dịch Tiết kiệm. Chi tiết Tiết kiệm đang khóa.',
+      fontStyle: 'italic', textColor: '#53605C', columnSpan: 7,
+    }, null, null, null, null, null, null]);
+  }
+  data.push(
+    [],
+    ['Ngày', 'Nội dung', 'Số tiền', 'Loại', 'Tài khoản', 'Nhóm / Nơi nhận', 'Ghi chú'].map((value): CellObject => ({
+      value, fontWeight: 'bold', textColor: '#FFFFFF', backgroundColor: '#155944', align: 'center', height: 22,
+    })),
+  );
+  for (const entry of entries) {
+    data.push([
+      journalDate(entry.date, 'dd/mm/yyyy'),
+      { value: entry.title, wrap: true },
+      reportMoney(entry.amount),
+      { value: entry.kind === 'interest' ? 'Thu' : transactionLabels[entry.kind], align: 'center' },
+      { value: accounts.get(entry.account) ?? '', wrap: true },
+      { value: entry.kind === 'transfer' ? accounts.get(entry.destination) ?? '' : entry.group, wrap: true },
+      { value: entry.note, wrap: true },
+    ]);
+  }
+  data.push([], [{ value: 'Tổng kết', fontWeight: 'bold', textColor: '#155944' }], ...totals);
+  return {
+    sheet: 'Báo cáo tổng',
+    data,
+    columns: [20, 42, 23, 13, 23, 25, 38].map((width) => ({ width })),
+    orientation: 'landscape' as const,
+  };
+}
+
+export async function exportPeriod(id: string, fullReport = false) {
   if (!/^[a-f0-9]{24}$/.test(id)) return null;
   const periods = await ledger<Period>();
   const result = await readSnapshot(async (session) => {
@@ -74,11 +135,14 @@ export async function exportPeriod(id: string) {
 
     if (period.status !== 'summary_only') {
       const book = savingsBook(await loadBook(period, session), false);
-      return { month: period.month_label, sheets: [journalSheet(period.month_label, book.entries)] };
+      const sheet = fullReport
+        ? reportSheet(period.month_label, book)
+        : journalSheet(period.month_label, book.entries);
+      return { month: period.month_label, sheets: [sheet] };
     }
 
     const summary = period.summary;
-    if (!summary) return null;
+    if (!summary || fullReport) return null;
     const label = period.month_label.split('-').reverse().join('/');
     const data: ExcelRow[] = [
       headings(['Kỳ', 'Tổng chi', ...summaryFields.map(([, title]) => title)]),

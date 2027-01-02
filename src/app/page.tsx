@@ -47,7 +47,7 @@ export default async function Home({
   );
   const periodActions = result && (
     <>
-      <ExportExcelButton key={month} period={result.selected._id.toHexString()} month={month} />
+      <ExportExcelButton period={result.selected._id.toHexString()} />
       {result.isOpen && <PeriodForm month={month} previous={result.selected._id.toHexString()} />}
     </>
   );

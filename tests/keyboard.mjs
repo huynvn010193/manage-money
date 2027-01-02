@@ -1,6 +1,7 @@
 // Run against the production build with a disposable replica set, never .env.local.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -877,6 +878,61 @@ test(
       await planForm.getByRole('button', { name: 'Lưu dự tính', exact: true }).tap();
       await planForm.waitFor({ state: 'hidden' });
       assert.equal((await c.findOne({ type: 'planned_expense', title: 'Dự tính chọn ngày trên điện thoại' })).planned_on, tomorrow);
+    });
+
+    await t.test('Tải báo cáo tổng của kỳ đang xem trên máy tính', async () => {
+      const open = await c.findOne({ type: 'period', status: 'open' });
+      const [source, destination] = await c.find({ type: 'account', kind: 'cash' }).sort({ name: 1 }).toArray();
+      await c.insertOne({
+        type: 'transaction', period_id: open._id, kind: 'transfer', occurred_on: yesterday,
+        from_account_id: source._id, to_account_id: destination._id, amount: 23456,
+        description: 'Chuyển tiền kiểm thử', note: 'Ghi chú kiểm thử xuất báo cáo', created_at: new Date(),
+      });
+      const endpoint = url + 'api/xuat-excel/' + open._id.toHexString();
+      const fullReport = endpoint + '?mau=bao-cao-tong';
+      const filename = `thu-chi-${open.month_label}.xlsx`;
+      const label = 'Xuất báo cáo tổng';
+
+      await page.setViewportSize({ width: 1440, height: 820 });
+      await page.goto(url + '?loai=income');
+      const desktop = page.locator('.toolbar').getByRole('button', { name: label, exact: true });
+      for (const width of [768, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 820 });
+        await desktop.waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      }
+      await page.route(fullReport, (route) => route.fulfill({ status: 503 }), { times: 1 });
+      await desktop.click();
+      await page.locator('.toolbar').getByText('Chưa tải được Excel. Hãy thử lại.', { exact: true }).waitFor();
+      const [report] = await Promise.all([page.waitForEvent('download'), desktop.click()]);
+      assert.equal(report.suggestedFilename(), filename);
+      const contents = await readFile(await report.path());
+      assert.equal(contents.readUInt32LE(0), 0x04034b50);
+      await page.locator('.toolbar').getByRole('alert').waitFor({ state: 'hidden' });
+
+      const legacy = await page.request.get(endpoint);
+      assert.equal(legacy.headers()['content-disposition'], `attachment; filename="manage-money-${open.month_label}.xlsx"`);
+      const blocked = await page.request.get(fullReport, { headers: { 'sec-fetch-site': 'cross-site' } });
+      assert.equal(blocked.status(), 404);
+      const closed = await c.findOne({ type: 'period', month_label: '2000-01' });
+      const emptyReport = await page.request.get(url + 'api/xuat-excel/' + closed._id.toHexString() + '?mau=bao-cao-tong');
+      assert.equal(emptyReport.status(), 200);
+      assert.equal(emptyReport.headers()['content-disposition'], 'attachment; filename="thu-chi-2000-01.xlsx"');
+      for (const width of [360, 375]) {
+        await page.setViewportSize({ width, height: 710 });
+        await phoneNav.getByRole('button', { name: 'Thêm', exact: true }).click();
+        await more.getByRole('button', { name: 'Xuất Excel', exact: true }).waitFor();
+        assert.equal(await more.getByRole('button', { name: label, exact: true }).count(), 0);
+        await more.getByRole('button', { name: 'Đóng', exact: true }).click();
+      }
+      const landscape = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+      try {
+        await landscape.goto(url);
+        await landscape.getByRole('button', { name: 'Xuất Excel', exact: true }).waitFor();
+        assert.equal(await landscape.getByRole('button', { name: label, exact: true }).count(), 0);
+      } finally {
+        await landscape.close();
+      }
     });
   },
 );
