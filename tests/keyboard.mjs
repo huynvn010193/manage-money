@@ -518,7 +518,14 @@ test(
     nextDate.setUTCDate(nextDate.getUTCDate() + 1);
     const tomorrow = nextDate.toISOString().slice(0, 10);
     const tomorrowLabel = tomorrow.split('-').reverse().join('/');
-    await planDialog.locator('input[type="date"]').fill(tomorrow);
+    const nativePlanDate = planDialog.locator('input[type="date"]');
+    await nativePlanDate.evaluate((input) => {
+      input.showPicker = () => { input.dataset.programmaticPicker = 'opened'; };
+    });
+    await planDate.press('Alt+ArrowDown');
+    assert.equal(await nativePlanDate.getAttribute('data-programmatic-picker'), 'opened');
+    assert.equal(await nativePlanDate.inputValue(), '2027-01-15');
+    await nativePlanDate.fill(tomorrow);
     assert.equal(await planDate.inputValue(), tomorrowLabel);
     await planAmount.press('Home');
     await planAmount.press('ArrowRight');
@@ -803,6 +810,73 @@ test(
       await page.getByRole('heading', { name: 'Sổ thu chi', exact: true }).waitFor();
       assert.equal(await update.count(), 0);
       assert.equal(await count(), previousCount + 1);
+    });
+
+    await t.test('Chạm lịch trong form giao dịch và dự tính khi showPicker không hoạt động', async (t) => {
+      const phone = await browser.newPage({
+        viewport: { width: 360, height: 710 }, isMobile: true, hasTouch: true, locale: 'en-US', reducedMotion: 'reduce',
+      });
+      t.after(() => phone.close());
+      phone.setDefaultTimeout(6500);
+      await phone.addInitScript(() => {
+        HTMLInputElement.prototype.showPicker = function () {
+          this.dataset.programmaticPicker = 'called';
+        };
+        document.addEventListener('pointerdown', (event) => {
+          const target = event.target;
+          if (!(target instanceof HTMLInputElement) || target.type !== 'date') return;
+          target.dataset.nativeTap = String(event.isTrusted);
+        }, true);
+        document.addEventListener('click', (event) => {
+          // Suppress the browser picker so the test can supply the date it would return.
+          if (event.target instanceof HTMLInputElement && event.target.type === 'date') event.preventDefault();
+        }, true);
+      });
+      await phone.goto(url);
+
+      async function chooseDate(form, textField, selectedDate, checkWidths) {
+        const native = form.locator('input[type="date"]');
+        const icon = form.locator('.date-picker-toggle svg');
+        const originalDate = await textField.inputValue();
+        for (const width of checkWidths) {
+          await phone.setViewportSize({ width, height: 710 });
+          assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), width);
+          const bounds = await native.boundingBox();
+          assert.ok(bounds.width >= 44 && bounds.height >= 44);
+          await native.tap();
+          assert.ok(await icon.evaluate((element) => {
+            const bounds = element.getBoundingClientRect();
+            const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            return hit?.matches('input[type="date"]');
+          }));
+          await form.locator('input[type="date"][data-native-tap="true"]').waitFor({ state: 'attached' });
+          await native.evaluate((input) => { delete input.dataset.nativeTap; });
+          assert.equal(await native.getAttribute('data-programmatic-picker'), null);
+        }
+        assert.equal(await native.inputValue(), originalDate.split('/').reverse().join('-'));
+        await native.fill(selectedDate);
+        assert.equal(await textField.inputValue(), selectedDate.split('-').reverse().join('/'));
+      }
+
+      await phone.getByRole('button', { name: 'Thêm giao dịch', exact: true }).tap();
+      const entryForm = phone.getByRole('dialog', { name: 'Thêm giao dịch', exact: true });
+      const dateField = entryForm.locator('[data-field="date"]');
+      await chooseDate(entryForm, dateField, yesterday, [360, 375, 390]);
+      await entryForm.locator('[data-field="title"]').fill('Chọn ngày trên điện thoại');
+      await entryForm.locator('[data-field="amount"]').fill('5000');
+      await entryForm.getByRole('button', { name: 'Lưu', exact: true }).tap();
+      await entryForm.waitFor({ state: 'hidden' });
+      assert.equal((await c.findOne({ type: 'transaction', description: 'Chọn ngày trên điện thoại' })).occurred_on, yesterday);
+
+      await phone.locator('.mobile-book-shortcuts').getByRole('button', { name: 'Dự tính', exact: true }).tap();
+      await phone.getByRole('button', { name: 'Thêm dự tính', exact: true }).tap();
+      const planForm = phone.getByRole('dialog', { name: 'Thêm dự tính', exact: true });
+      await chooseDate(planForm, planForm.getByLabel('Ngày dự tính (tùy chọn)'), tomorrow, [375]);
+      await planForm.getByLabel('Tên dự tính').fill('Dự tính chọn ngày trên điện thoại');
+      await planForm.getByLabel('Số tiền dự tính (đ)').fill('100000');
+      await planForm.getByRole('button', { name: 'Lưu dự tính', exact: true }).tap();
+      await planForm.waitFor({ state: 'hidden' });
+      assert.equal((await c.findOne({ type: 'planned_expense', title: 'Dự tính chọn ngày trên điện thoại' })).planned_on, tomorrow);
     });
   },
 );

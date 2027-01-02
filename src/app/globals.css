@@ -631,6 +631,7 @@ dialog.book-dialog {
   min-width: 0;
 }
 .date-input {
+  --date-picker-width: 36px;
   display: block;
   position: relative;
   min-width: 0;
@@ -647,17 +648,18 @@ dialog.book-dialog {
   inset: 0 3px 0 auto;
   display: grid;
   place-items: center;
-  width: 36px;
+  width: var(--date-picker-width);
   color: var(--color-primary);
   border-radius: 6px;
 }
-.sheet .date-input > button.date-picker-toggle {
-  width: 27px;
+.sheet .date-input {
+  --date-picker-width: 27px;
 }
 .date-picker-toggle:disabled {
   opacity: 0.45;
 }
-.date-picker-toggle:focus-visible {
+.date-picker-toggle:focus-visible,
+.date-input:has(> .date-picker-native:focus-visible) > .date-picker-toggle {
   outline: 2px solid var(--color-ring);
   outline-offset: -3px;
 }
@@ -674,6 +676,33 @@ dialog.book-dialog {
   border: 0;
   opacity: 0;
   pointer-events: none;
+}
+@media (any-pointer: coarse) {
+  .book-dialog .date-input {
+    --date-picker-width: 44px;
+  }
+  .book-dialog .date-input input[type='text'] {
+    padding-right: 48px;
+  }
+  /* The real date input receives the tap on iOS, where showPicker() cannot open it. */
+  .date-input > input.date-picker-native,
+  .sheet td .date-input > input.date-picker-native,
+  .book-dialog .date-input > input.date-picker-native {
+    inset: 0 3px 0 auto;
+    width: var(--date-picker-width);
+    height: 100%;
+    font-size: 16px;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .date-picker-native::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
 }
 .sheet .saved-row td:nth-child(3) input {
   font-weight: 500;

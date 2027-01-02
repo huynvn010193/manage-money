@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type ComponentProps } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore, type ComponentProps } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { dateLabel, parseDateInput } from '@/lib/period';
 
@@ -16,6 +16,17 @@ type Props = Omit<
   compact?: boolean;
   onDateChange?: (value: string) => void;
 };
+
+const touchPointerQuery = '(any-pointer: coarse)';
+
+function subscribeTouchPointer(onChange: () => void) {
+  const query = window.matchMedia(touchPointerQuery);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+const hasTouchPointer = () => window.matchMedia(touchPointerQuery).matches;
+const serverHasTouchPointer = () => false;
 
 function validationMessage(value: string, date: string | null, min?: string, max?: string) {
   if (!value) return '';
@@ -42,6 +53,7 @@ export function DateInput({
   const dateId = id ?? fieldId;
   const text = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const directPicker = useSyncExternalStore(subscribeTouchPointer, hasTouchPointer, serverHasTouchPointer);
 
   useEffect(() => {
     const input = text.current;
@@ -61,15 +73,22 @@ export function DateInput({
     onDateChange?.(date ?? raw);
   }
 
+  function syncPicker() {
+    const calendar = picker.current;
+    if (!calendar) return;
+    const date = parseDateInput(text.current?.value ?? '') ?? '';
+    if (calendar.value !== date) calendar.value = date;
+  }
+
   function openPicker() {
     const calendar = picker.current;
     if (!calendar || disabled || readOnly) return;
-    calendar.value = parseDateInput(text.current?.value ?? '') ?? '';
-    if (typeof calendar.showPicker === 'function') calendar.showPicker();
-    else {
-      calendar.focus();
-      calendar.click();
+    syncPicker();
+    if (directPicker || typeof calendar.showPicker !== 'function') {
+      calendar.focus({ preventScroll: true });
     }
+    if (typeof calendar.showPicker === 'function') calendar.showPicker();
+    else calendar.click();
   }
 
   return (
@@ -98,31 +117,35 @@ export function DateInput({
             }
           }}
         />
+        <button
+          type="button"
+          className="date-picker-toggle"
+          tabIndex={compact || directPicker ? -1 : undefined}
+          disabled={disabled || readOnly}
+          aria-label="Mở lịch"
+          aria-hidden={directPicker || undefined}
+          onClick={openPicker}
+        >
+          <CalendarDays size={16} aria-hidden="true" />
+        </button>
         <input
           ref={picker}
           form={dateId + '-calendar-only'}
           type="date"
           min={min}
           max={max}
-          tabIndex={-1}
-          aria-hidden="true"
+          tabIndex={directPicker && !compact ? undefined : -1}
+          aria-hidden={!directPicker}
+          aria-label="Mở lịch"
           disabled={disabled || readOnly}
           className="date-picker-native"
+          onPointerDown={syncPicker}
+          onFocus={syncPicker}
           onChange={(event) => {
             update(event.currentTarget.value);
-            text.current?.focus({ preventScroll: true });
+            if (!directPicker) text.current?.focus({ preventScroll: true });
           }}
         />
-        <button
-          type="button"
-          className="date-picker-toggle"
-          tabIndex={compact ? -1 : undefined}
-          disabled={disabled || readOnly}
-          aria-label="Mở lịch"
-          onClick={openPicker}
-        >
-          <CalendarDays size={16} aria-hidden="true" />
-        </button>
       </span>
     </span>
   );
